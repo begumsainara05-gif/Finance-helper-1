@@ -92,6 +92,9 @@ def test_imports_are_idempotent_and_runs_persist_exceptions(workspace):
         member_id = db.scalar(select(User.id))
     assigned = client.patch(f"/api/v1/exceptions/{exception_id}", headers=headers, json={"status": "open", "assigned_user_id": str(member_id)})
     assert assigned.status_code == 200 and assigned.json()["assigned_user_id"] == str(member_id)
+    listed_exceptions = client.get("/api/v1/exceptions", headers=headers)
+    assert listed_exceptions.status_code == 200
+    assert listed_exceptions.json()[0]["assigned_user_email"] == "user@example.test"
     updated = client.patch(f"/api/v1/exceptions/{exception_id}", headers=headers, json={"status": "in_review"})
     assert updated.status_code == 200
     assert updated.json()["status"] == "in_review"
@@ -205,3 +208,15 @@ def test_new_verified_identity_can_create_first_owner_workspace(workspace):
     with Session(engine) as db:
         user = db.scalar(select(User).where(User.identity_subject=="first-time-owner"))
         assert user is not None and user.email == "owner@example.test"
+
+
+def test_preparer_can_list_team_for_exception_assignment(workspace):
+    client, org_id, engine = workspace
+    with Session(engine) as db:
+        membership = db.scalar(select(Membership).where(Membership.organization_id == org_id))
+        membership.role = "preparer"
+        db.commit()
+    response = client.get("/api/v1/team", headers={"X-Organization-ID": str(org_id)})
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["role"] == "preparer"
