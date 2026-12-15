@@ -7,7 +7,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from .db import get_db
-from .models import AuditEvent, Client, Membership, User
+from .models import AuditEvent, Client, Membership, Organization, User
 from .security import get_claims
 
 router = APIRouter(prefix="/api/v1", tags=["workspace"])
@@ -64,6 +64,17 @@ class ClientCreate(BaseModel):
 class ClientStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: str = Field(pattern="^(active|review|onboarding|archived)$")
+
+@router.get("/workspaces")
+def list_workspaces(claims: dict = Depends(get_claims), db: Session = Depends(get_db)):
+    rows = db.execute(
+        select(Organization, Membership)
+        .join(Membership, Membership.organization_id == Organization.id)
+        .join(User, User.id == Membership.user_id)
+        .where(User.identity_issuer == claims.get("iss"), User.identity_subject == claims.get("sub"), Membership.status == "active")
+        .order_by(Organization.name)
+    ).all()
+    return [{"id": str(org.id), "name": org.name, "role": membership.role} for org, membership in rows]
 
 @router.get("/clients")
 def list_clients(context: WorkspaceContext = Depends(get_workspace_context), db: Session = Depends(get_db)):
