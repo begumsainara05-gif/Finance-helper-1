@@ -11,6 +11,7 @@ Finance Helper is a responsive workspace for managing client records, importing 
 - `apps/api` — FastAPI API, OIDC/JWKS verification, workspace authorization and deterministic reconciliation.
 - `database/migrations` — versioned PostgreSQL schema and tenant RLS policies.
 - `scripts/migrate.sh` — ordered SQL migration runner with applied-version tracking.
+- `Dockerfile.api`, `Dockerfile.web`, `nginx.conf` — production container definitions and SPA routing/security headers.
 - `docs` — product, UX, architecture, data, API, security, QA, operations, user and legal-review documents.
 - `samples` — fabricated CSV fixtures only.
 

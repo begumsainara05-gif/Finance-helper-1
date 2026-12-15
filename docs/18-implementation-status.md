@@ -4,9 +4,9 @@
 - Responsive React/TypeScript website with dashboard, clients, reconciliation, exceptions, reports, team and settings sections.
 - Synthetic demo mode with browser-local persistence separated from authenticated mode.
 - Browser OIDC Authorization Code + PKCE (S256), state/nonce validation, RS256 ID-token verification, in-memory access-token handling and sign-out.
-- API access-token verification using configured issuer, audience and JWKS.
+- API access-token verification using configured issuer, audience and JWKS; unauthenticated preview is disabled unless the API is explicitly in development mode.
 - First-owner workspace creation for verified identities and active workspace selection.
-- Authenticated client list/create/status, structured CSV-row imports, persisted reconciliation runs/results, exception list/status/assignment, CSV exports, team directory/role changes and audit-event APIs.
+- Authenticated client list/create/status, role-gated client status controls, structured CSV-row imports, persisted reconciliation runs/results, exception list/status/active-member assignment, CSV exports, team directory/role changes and audit-event APIs.
 - Active-membership and role checks; tenant context is set transaction-locally for PostgreSQL requests.
 - SQLAlchemy models and ordered PostgreSQL migrations for organizations, users, memberships, clients, imports, source records, runs, results, exceptions and audit events.
 - PostgreSQL row-level security policies on organization-owned data tables.
@@ -19,9 +19,9 @@
 - Product, architecture, data, reconciliation, API, security, threat model, operations, QA, user, release and counsel-review legal template documents.
 
 ## Latest verified automated run
-- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49544643123
-- Exact commit tested: `d02c7b9958836438b1aec814ee62e69d7729ef49`
-- Result: **success** — frontend typecheck/tests/build, Python dependency audit/API tests, PostgreSQL 16 tenant-isolation tests, tracked migration application and idempotent migration rerun all passed.
+- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49547696191
+- Exact commit tested: `bf197d7750a3a4356fc614f387f53edcea7472e8`
+- Result: **success** — frontend typecheck/tests/build, dependency audit, API tests, PostgreSQL 16 tenant-isolation tests, migration application/idempotent rerun, production container builds and container health/SPA-route smoke tests all passed.
 
 ## Not implemented or not verified
 - Live OIDC provider tenant/client configuration, redirect-origin verification and provider-backed login test.
