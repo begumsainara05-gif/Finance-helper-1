@@ -17,6 +17,13 @@ describe("deterministic reconciliation", () => {
   it("rejects missing CSV headers", () => {
     expect(() => parseInvoiceCsv("invoice_number\nA-1", "gstr2b")).toThrow("Missing required columns");
   });
+  it("parses quoted invoice numbers containing commas", () => {
+    const rows = parseInvoiceCsv('supplier_gstin,invoice_number,invoice_date,taxable_value,tax_amount\\n18ABCDE1234F1Z5,"INV, 1",2026-11-01,100,18', "gstr2b");
+    expect(rows[0].invoiceNumber).toBe("INV, 1");
+  });
+  it("rejects invalid dates and negative amounts", () => {
+    expect(() => parseInvoiceCsv("supplier_gstin,invoice_number,invoice_date,taxable_value,tax_amount\\n18ABCDE1234F1Z5,INV-1,2026-02-31,-1,18", "gstr2b")).toThrow("Invalid or incomplete data");
+  });
   it("parses a supported CSV row", () => {
     const rows = parseInvoiceCsv("supplier_gstin,invoice_number,invoice_date,taxable_value,tax_amount\n18ABCDE1234F1Z5,INV-1,2026-11-01,100,18", "gstr2b");
     expect(rows[0].taxAmount).toBe(18);
