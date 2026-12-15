@@ -24,9 +24,7 @@ jobs:
         run: >-
           docker build -f Dockerfile.web
           --build-arg VITE_API_BASE_URL=https://api.example.test/api/v1
-          --build-arg VITE_OIDC_ISSUER=https://identity.example.test/tenant
-          --build-arg VITE_OIDC_CLIENT_ID=finance-helper-web
-          --build-arg VITE_OIDC_REDIRECT_URI=https://app.example.test/auth/callback
+          --build-arg VITE_GOOGLE_CLIENT_ID=finance-helper-ci.apps.googleusercontent.com
           -t finance-helper-web:test .
       - name: Smoke-test web container and SPA callback route
         run: |
