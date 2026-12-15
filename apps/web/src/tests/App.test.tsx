@@ -28,7 +28,7 @@ describe("Finance Helper workspace", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Add client" })[0]);
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Client / business name"), { target: { value: "Riverstone Supplies" } });
-    fireEvent.change(within(dialog).getByLabelText("GSTIN-shaped demo identifier"), { target: { value: "18ABCDE1234F1Z5" } });
+    fireEvent.change(within(dialog).getByLabelText("GSTIN-shaped identifier (15 characters)"), { target: { value: "18ABCDE1234F1Z5" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Create client" }));
     expect(screen.getByText("Riverstone Supplies")).toBeInTheDocument();
   });
