@@ -20,6 +20,8 @@ type ApiMatch = {
 };
 export type Workspace = { id: string; name: string; role: "owner" | "admin" | "reviewer" | "preparer" | "viewer" };
 export type ApiClient = { id: string; display_name: string; gstin: string | null; status: "active" | "review" | "onboarding" | "archived"; created_at?: string };
+export type ApiImport = { id:string; source_kind:"gstr2b"|"purchase_register"; status:string; row_count:number; created_at:string };
+export type ApiRun = { id:string; tax_period:string; status:string; rules_version:string; created_at:string };
 export type ApiException = {
   id: string; client_id: string; client_name: string; run_id: string; period: string;
   category: string; explanation: ApiMatch; status: "open" | "in_review" | "resolved";
@@ -92,6 +94,14 @@ export async function listClients(): Promise<ApiClient[]> {
 
 export async function createClient(name: string, gstin: string): Promise<ApiClient> {
   return request<ApiClient>("/clients", { method: "POST", body: JSON.stringify({ display_name: name, gstin }) });
+}
+
+export async function listImports(clientId:string,period:string): Promise<ApiImport[]> {
+  return request<ApiImport[]>("/clients/"+encodeURIComponent(clientId)+"/imports?tax_period="+encodeURIComponent(period));
+}
+
+export async function listRuns(clientId:string,period:string): Promise<ApiRun[]> {
+  return request<ApiRun[]>("/clients/"+encodeURIComponent(clientId)+"/reconciliation-runs?tax_period="+encodeURIComponent(period));
 }
 
 export async function listExceptions(): Promise<ApiException[]> {

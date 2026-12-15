@@ -11,7 +11,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from .db import get_db
@@ -204,8 +204,9 @@ def list_imports(client_id:UUID,tax_period:str,context:WorkspaceContext=Depends(
     client=db.scalar(select(Client.id).where(Client.id==client_id,Client.organization_id==context.organization_id))
     if client is None: raise HTTPException(status_code=404,detail="Client not found.")
     if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])",tax_period): raise HTTPException(status_code=422,detail="tax_period must use YYYY-MM.")
-    rows=db.scalars(select(ImportJob).where(ImportJob.organization_id==context.organization_id,ImportJob.client_id==client_id,ImportJob.tax_period==tax_period).order_by(ImportJob.created_at.desc())).all()
-    return [{"id":str(x.id),"source_kind":x.source_kind,"status":x.status,"created_at":x.created_at.isoformat()} for x in rows]
+    row_count=select(func.count(SourceRecord.id)).where(SourceRecord.import_job_id==ImportJob.id).scalar_subquery()
+    rows=db.execute(select(ImportJob,row_count).where(ImportJob.organization_id==context.organization_id,ImportJob.client_id==client_id,ImportJob.tax_period==tax_period).order_by(ImportJob.created_at.desc())).all()
+    return [{"id":str(job.id),"source_kind":job.source_kind,"status":job.status,"row_count":count,"created_at":job.created_at.isoformat()} for job,count in rows]
 
 @router.post("/clients/{client_id}/reconciliation-runs",status_code=201)
 def create_run(client_id:UUID,payload:RunCreate,context:WorkspaceContext=Depends(require_roles("owner","admin","reviewer","preparer")),db:Session=Depends(get_db)):
