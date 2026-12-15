@@ -222,3 +222,19 @@ def test_preparer_can_list_team_for_exception_assignment(workspace):
     assert response.status_code == 200
     assert len(response.json()) == 1
     assert response.json()[0]["role"] == "preparer"
+
+
+def test_viewer_cannot_list_team_or_update_exceptions(workspace):
+    client, org_id, engine = workspace
+    with Session(engine) as db:
+        membership = db.scalar(select(Membership).where(Membership.organization_id == org_id))
+        membership.role = "viewer"
+        db.commit()
+    headers = {"X-Organization-ID": str(org_id)}
+    assert client.get("/api/v1/team", headers=headers).status_code == 403
+    denied = client.patch(
+        f"/api/v1/exceptions/{uuid.uuid4()}",
+        headers=headers,
+        json={"status": "in_review"},
+    )
+    assert denied.status_code == 403
