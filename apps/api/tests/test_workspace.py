@@ -134,3 +134,39 @@ def test_invalid_organization_header_is_rejected(workspace):
     client, _, _ = workspace
     response = client.get("/api/v1/clients", headers={"X-Organization-ID": "not-a-uuid"})
     assert response.status_code == 400
+
+
+def test_team_management_is_role_checked_and_audited(workspace):
+    client, org_id, engine = workspace
+    with Session(engine) as db:
+        member = User(identity_issuer="https://identity.example.test", identity_subject="second-user", email="second@example.test")
+        db.add(member)
+        db.flush()
+        db.add(Membership(organization_id=org_id, user_id=member.id, role="viewer", status="active"))
+        member_id = member.id
+        owner_id = db.scalar(select(User.id).where(User.identity_subject=="synthetic-user"))
+        db.commit()
+    headers = {"X-Organization-ID": str(org_id)}
+    listed = client.get("/api/v1/team", headers=headers)
+    assert listed.status_code == 200 and len(listed.json()) == 2
+    updated = client.patch(f"/api/v1/team/{member_id}", headers=headers, json={"role":"reviewer","status":"active"})
+    assert updated.status_code == 200 and updated.json()["role"] == "reviewer"
+    own_change = client.patch(f"/api/v1/team/{owner_id}", headers=headers, json={"role":"viewer","status":"active"})
+    assert own_change.status_code == 409
+    audit = client.get("/api/v1/audit-events?limit=20", headers=headers)
+    assert audit.status_code == 200
+    assert any(x["action"]=="team.member_updated" for x in audit.json())
+
+def test_admin_cannot_grant_admin_or_owner_access(workspace):
+    client, org_id, engine = workspace
+    with Session(engine) as db:
+        admin = db.scalar(select(Membership).where(Membership.organization_id==org_id))
+        admin.role = "admin"
+        member = User(identity_issuer="https://identity.example.test", identity_subject="third-user", email="third@example.test")
+        db.add(member)
+        db.flush()
+        db.add(Membership(organization_id=org_id,user_id=member.id,role="viewer",status="active"))
+        member_id = member.id
+        db.commit()
+    response = client.patch(f"/api/v1/team/{member_id}", headers={"X-Organization-ID":str(org_id)}, json={"role":"owner","status":"active"})
+    assert response.status_code == 403

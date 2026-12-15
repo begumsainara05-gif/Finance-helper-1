@@ -282,7 +282,6 @@ def update_team_member(user_id:UUID,payload:MemberUpdate,context:WorkspaceContex
     if context.role!="owner" and (membership.role in {"owner","admin"} or payload.role in {"owner","admin"}):
         raise HTTPException(status_code=403,detail="Only an owner can change owner or admin access.")
     if membership.role=="owner" and (payload.role!="owner" or payload.status!="active"):
-        active_owners=db.scalar(select(Membership.user_id).where(Membership.organization_id==context.organization_id,Membership.role=="owner",Membership.status=="active").limit(2))
         owner_count=len(db.scalars(select(Membership.user_id).where(Membership.organization_id==context.organization_id,Membership.role=="owner",Membership.status=="active")).all())
         if owner_count<=1: raise HTTPException(status_code=409,detail="The last active owner cannot be demoted or suspended.")
     membership.role=payload.role
