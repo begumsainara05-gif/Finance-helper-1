@@ -3,7 +3,7 @@ import { Activity, ArrowDownToLine, ArrowRight, Bell, Building2, CalendarDays, C
 import { demoGstr2b, demoPurchase } from "./data/demo";
 import { parseInvoiceCsv, reconcile, type Invoice, type MatchResult } from "./domain/reconcile";
 import { readStore, writeStore } from "./lib/storage";
-import { createClient as createClientApi, listClients, listWorkspaces, setActiveWorkspace, type ApiClient, type Workspace, previewOnServer } from "./lib/api";
+import { createClient as createClientApi, listClients, listWorkspaces, setActiveWorkspace, type ApiClient, type ApiException, type Workspace, createImport, createReconciliationRun, exportRun, getRunResults, listExceptions, updateException as updateExceptionApi, previewOnServer } from "./lib/api";
 import { clearAuthSession, completeLogin, getAccessToken, getOidcConfig, startLogin } from "./lib/auth";
 
 type Client = { id: string; name: string; gstin: string; status: "Active" | "Review" | "Onboarding" | "Archived"; lastActivity: string };
@@ -40,6 +40,7 @@ export default function App() {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspaceId, setWorkspaceId] = useState("");
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
+  const [latestRun, setLatestRun] = useState<{id:string;period:string;clientId:string}|null>(null);
   const [page, setPage] = useState<Page>("Overview");
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -87,6 +88,8 @@ export default function App() {
       setClients(rows.map(mapApiClient));
       setSelectedClient(null);
     }).catch(error => { if (current) setAuthError(error instanceof Error ? error.message : "Unable to load clients."); });
+    listExceptions().then(rows => { if (current) setCases(rows.map(mapApiException)); })
+      .catch(error => { if (current) setNotice(error instanceof Error ? error.message : "Unable to load exceptions."); });
     return () => { current = false; };
   }, [authState, workspaceId]);
   useEffect(() => { if (authState === "demo") writeStore("clients", clients); }, [authState, clients]);
@@ -124,6 +127,11 @@ export default function App() {
     if (!file) return;
     try {
       const rows = parseInvoiceCsv(await file.text(), source);
+      if (authState === "signed-in") {
+        if (!selectedClient) throw new Error("Open a client from the Clients page before importing source files.");
+        const result = await createImport(selectedClient.id, period, source, rows);
+        setNotice(result.replayed ? "This import was already received." : rows.length + " validated rows saved to the workspace.");
+      }
       setPeriodWorkspaces(prev => {
         const current = prev[period] ?? emptyPeriodWorkspace;
         return { ...prev, [period]: source === "gstr2b" ? { ...current, gstrRows: rows } : { ...current, purchaseRows: rows } };
@@ -135,6 +143,19 @@ export default function App() {
   }
 
   async function runReconciliation() {
+    if (authState === "signed-in") {
+      if (!selectedClient) { setImportError("Open a client from the Clients page before running reconciliation."); return; }
+      try {
+        const run = await createReconciliationRun(selectedClient.id, period);
+        const serverResults = await getRunResults(run.id);
+        setPeriodWorkspaces(prev => ({ ...prev, [period]: { ...(prev[period] ?? emptyPeriodWorkspace), results: serverResults } }));
+        setLatestRun({ id: run.id, period, clientId: selectedClient.id });
+        setImportError("");
+        setNotice("Saved reconciliation run completed with " + run.result_count + " results.");
+        setPage("Reconciliation");
+      } catch (error) { setImportError(error instanceof Error ? error.message : "Unable to run reconciliation."); }
+      return;
+    }
     const localResults = reconcile(gstrRows, purchaseRows);
     try {
       const serverResults = await previewOnServer(gstrRows, purchaseRows);
@@ -149,7 +170,17 @@ export default function App() {
     setPage("Reconciliation");
   }
 
-  function exportCsv() {
+  async function exportCsv() {
+    if (authState === "signed-in") {
+      if (!latestRun || latestRun.period !== period) { setNotice("Run reconciliation for this period before exporting."); return; }
+      try {
+        const blob = await exportRun(latestRun.id);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a"); a.href = url; a.download = "finance-helper-workpaper-" + period + ".csv"; a.click(); URL.revokeObjectURL(url);
+        setNotice("Audited server workpaper exported.");
+      } catch (error) { setNotice(error instanceof Error ? error.message : "Unable to export workpaper."); }
+      return;
+    }
     const rows = [["Category", "Supplier GSTIN", "Invoice", "GSTR2B taxable", "Purchase taxable", "Explanation"], ...visibleResults.map(r => [r.category, r.gstr2b?.supplierGstin ?? r.purchase?.supplierGstin ?? "", r.gstr2b?.invoiceNumber ?? r.purchase?.invoiceNumber ?? "", r.gstr2b?.taxableValue ?? "", r.purchase?.taxableValue ?? "", r.explanation])];
     const csv = rows.map(row => row.map(cell => '"' + String(cell).replace(/"/g, '""') + '"').join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -187,9 +218,9 @@ export default function App() {
         <div className="page-heading"><div><div className="eyebrow">MONDAY, 15 DECEMBER 2026 <span>•</span> FINANCIAL YEAR 2026–27</div><h1>{title}</h1><p>{description[page]}</p></div><div className="heading-actions"><label className="period-select"><CalendarDays size={16}/><select aria-label="Tax period" value={period} onChange={e => setPeriod(e.target.value)}>{Array.from({length: 24}, (_,i) => { const d = new Date(2025, 3 + i, 1); const v = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); return <option key={v} value={v}>{monthLabel(v)}</option>; })}</select><ChevronDown size={14}/></label>{page === "Clients" && <button className="primary-button" onClick={() => setShowClientForm(true)}><Plus size={17}/> Add client</button>}{page === "Reconciliation" && <button className="primary-button" onClick={runReconciliation}><RefreshCw size={16}/> Run preview</button>}</div></div>
 
         {page === "Overview" && <Overview clients={clients} cases={cases} results={results} onNavigate={changePage} onRun={runReconciliation}/>}
-        {page === "Clients" && <Clients clients={filteredClients} query={query} setQuery={setQuery} status={statusFilter} setStatus={setStatusFilter} onAdd={() => setShowClientForm(true)} onOpen={client => { setSelectedClient(client); setPage("Reconciliation"); setMobileOpen(false); }}/>}
+        {page === "Clients" && <Clients clients={filteredClients} query={query} setQuery={setQuery} status={statusFilter} setStatus={setStatusFilter} onAdd={() => setShowClientForm(true)} onOpen={client => { setSelectedClient(client); setPeriodWorkspaces(prev => ({ ...prev, [period]: emptyPeriodWorkspace })); setLatestRun(null); setPage("Reconciliation"); setMobileOpen(false); }}/>}
         {page === "Reconciliation" && <Reconciliation results={visibleResults} period={period} clientName={selectedClient?.name} gstrRows={visibleGstrRows.length} purchaseRows={visiblePurchaseRows.length} onExport={exportCsv} onImport={importFile} onRun={runReconciliation} error={importError}/>}
-        {page === "Exceptions" && <Exceptions cases={cases} setCases={setCases}/>}
+        {page === "Exceptions" && <Exceptions cases={cases} setCases={setCases} onStatusChange={authState === "signed-in" ? async (id,status) => { try { await updateExceptionApi(id, status === "Open" ? "open" : status === "In review" ? "in_review" : "resolved"); setCases(prev => prev.map(item => item.id === id ? { ...item, status } : item)); } catch (error) { setNotice(error instanceof Error ? error.message : "Unable to update exception."); } } : undefined}/>}
         {page === "Reports" && <Reports results={results} cases={cases} period={period} onExport={exportCsv}/>}
         {page === "Team" && <Team/>}
         {page === "Settings" && <SettingsPage/>}
@@ -204,6 +235,14 @@ export default function App() {
 function mapApiClient(client: ApiClient): Client {
   const status = client.status === "active" ? "Active" : client.status === "onboarding" ? "Onboarding" : client.status === "archived" ? "Archived" : "Review";
   return { id: client.id, name: client.display_name, gstin: client.gstin ?? "", status, lastActivity: client.created_at ? new Date(client.created_at).toLocaleDateString("en-IN") : "—" };
+}
+
+function mapApiException(item: ApiException): CaseItem {
+  const left = item.explanation.gstr2b;
+  const right = item.explanation.purchase;
+  const status = item.status === "in_review" ? "In review" : item.status === "resolved" ? "Resolved" : "Open";
+  const amount = (left?.taxable_value ?? 0) + (right?.taxable_value ?? 0);
+  return { id: item.id, client: item.client_name, invoice: left?.invoice_number ?? right?.invoice_number ?? "—", issue: item.explanation.differences.join(", ") || item.category.replaceAll("_", " "), owner: item.assigned_user_id ?? "Unassigned", status, amount };
 }
 
 function AuthGate({error,onLogin}:{error:string;onLogin:()=>void}) {
@@ -238,12 +277,12 @@ function Reconciliation({results,period,clientName,gstrRows,purchaseRows,onExpor
   const shown=results.filter(r=>(filter==="All"||r.category===filter)&&((r.gstr2b?.invoiceNumber??r.purchase?.invoiceNumber??"").toLowerCase().includes(search.toLowerCase())||(r.gstr2b?.supplierGstin??r.purchase?.supplierGstin??"").toLowerCase().includes(search.toLowerCase())));
   return <div className="content-stack"><div className="panel import-panel"><div className="panel-heading"><div><h3>Source files · {monthLabel(period)}{clientName ? " · " + clientName : ""}</h3><p>Upload supported CSV files, then review the validated preview for this period.</p></div><span className="demo-tag">DEMO DATA</span></div><div className="upload-grid"><label className="upload-card"><span className="upload-icon"><FileSpreadsheet/></span><span><strong>GSTR-2B export</strong><small>{gstrRows} rows currently loaded</small></span><span className="upload-cta"><Upload size={15}/> Choose CSV<input type="file" accept=".csv,text/csv" onChange={e=>onImport(e,"gstr2b")}/></span></label><label className="upload-card"><span className="upload-icon purchase"><FileSpreadsheet/></span><span><strong>Purchase register</strong><small>{purchaseRows} rows currently loaded</small></span><span className="upload-cta"><Upload size={15}/> Choose CSV<input type="file" accept=".csv,text/csv" onChange={e=>onImport(e,"purchase")}/></span></label></div>{error&&<p className="inline-error"><AlertCircle size={15}/>{error}</p>}<div className="import-bottom"><span><ShieldCheck size={15}/> Files are parsed in this browser demo; no upload is sent to a server.</span><button className="primary-button" onClick={onRun}><RefreshCw size={16}/> Run reconciliation</button></div></div><div className="result-summary"><div><span>RESULTS PREVIEW</span><h2>{results.length} <small>invoice keys reviewed</small></h2></div><button className="secondary-button" onClick={onExport}><ArrowDownToLine size={16}/> Export workpaper</button></div><div className="metric-grid compact-metrics"><Metric label="Exact matches" value={String(results.filter(r=>r.category==="exact_match").length)} change="All compared fields align" icon={<Check/>} tone="green"/><Metric label="Partial matches" value={String(results.filter(r=>r.category==="partial_match").length)} change="Review differences" icon={<SlidersHorizontal/>} tone="amber"/><Metric label="Missing / duplicate" value={String(results.filter(r=>r.category!=="exact_match"&&r.category!=="partial_match").length)} change="Manual review required" icon={<AlertCircle/>} tone="purple"/></div><section className="panel table-panel"><div className="toolbar"><div className="search-box"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search invoice or GSTIN" aria-label="Search reconciliation results"/></div><label className="filter-select"><Filter size={15}/><select value={filter} onChange={e=>setFilter(e.target.value)} aria-label="Filter results"><option value="All">All results</option>{Object.entries(labels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label></div><div className="table-scroll"><table><thead><tr><th>INVOICE</th><th>SUPPLIER GSTIN</th><th>GSTR-2B VALUE</th><th>PURCHASE VALUE</th><th>CLASSIFICATION</th></tr></thead><tbody>{shown.map(r=><tr key={r.id}><td><strong>{r.gstr2b?.invoiceNumber??r.purchase?.invoiceNumber}</strong><small className="cell-sub">{r.gstr2b?.invoiceDate??r.purchase?.invoiceDate}</small></td><td className="mono">{r.gstr2b?.supplierGstin??r.purchase?.supplierGstin}</td><td>{r.gstr2b?money(r.gstr2b.taxableValue):"—"}</td><td>{r.purchase?money(r.purchase.taxableValue):"—"}</td><td><span className={"result-pill "+r.category}>{labels[r.category]}</span><small className="cell-sub">{r.explanation}</small></td></tr>)}</tbody></table>{shown.length===0&&<div className="empty-state">No results match this filter.</div>}</div><div className="table-foot">Ruleset demo-v0.1 · Numeric tolerance ₹0.01 <span>Results are workpaper classifications, not tax conclusions.</span></div></section></div>;
 }
-function Exceptions({cases,setCases}:{cases:CaseItem[];setCases:React.Dispatch<React.SetStateAction<CaseItem[]>>}) {
+function Exceptions({cases,setCases,onStatusChange}:{cases,setCases,onStatusChange}:{cases:CaseItem[];setCases:React.Dispatch<React.SetStateAction<CaseItem[]>>;onStatusChange?:(id:string,status:CaseItem["status"])=>void}) {
   const [filter,setFilter]=useState("All");
   const [search,setSearch]=useState("");
   const visible=cases.filter(c=>(filter==="All"||c.status===filter)&&(c.client+" "+c.invoice+" "+c.issue).toLowerCase().includes(search.toLowerCase()));
-  function cycle(id:string){setCases(prev=>prev.map(c=>c.id===id?{...c,status:c.status==="Open"?"In review":c.status==="In review"?"Resolved":"Open"}:c));}
-  return <section className="panel table-panel"><div className="toolbar"><div className="search-box"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search exceptions" aria-label="Search exceptions"/></div><label className="filter-select"><Filter size={15}/><select value={filter} onChange={e=>setFilter(e.target.value)} aria-label="Filter exceptions"><option>All</option><option>Open</option><option>In review</option><option>Resolved</option></select></label></div><div className="exception-list">{visible.map(c=><div className="exception-item" key={c.id}><div className="exception-alert"><AlertCircle size={18}/></div><div className="exception-info"><div><strong>{c.invoice}</strong><span className="muted-id">{c.id}</span></div><p>{c.client} · {c.issue}</p><small>Assigned to {c.owner}</small></div><div className="exception-value"><strong>{money(c.amount)}</strong><StatusPill value={c.status}/></div><button className="secondary-button small-button" onClick={()=>cycle(c.id)}>{c.status==="Open"?"Start review":c.status==="In review"?"Resolve":"Reopen"}</button></div>)}</div><div className="table-foot">Status changes are stored locally in this browser demo. <span>{cases.filter(c=>c.status==="Resolved").length} resolved</span></div></section>;
+  function cycle(id:string){const item=cases.find(c=>c.id===id);if(!item)return;const status:CaseItem["status"]=item.status==="Open"?"In review":item.status==="In review"?"Resolved":"Open";if(onStatusChange)onStatusChange(id,status);else setCases(prev=>prev.map(c=>c.id===id?{...c,status}:c));}
+  return <section className="panel table-panel"><div className="toolbar"><div className="search-box"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search exceptions" aria-label="Search exceptions"/></div><label className="filter-select"><Filter size={15}/><select value={filter} onChange={e=>setFilter(e.target.value)} aria-label="Filter exceptions"><option>All</option><option>Open</option><option>In review</option><option>Resolved</option></select></label></div><div className="exception-list">{visible.map(c=><div className="exception-item" key={c.id}><div className="exception-alert"><AlertCircle size={18}/></div><div className="exception-info"><div><strong>{c.invoice}</strong><span className="muted-id">{c.id}</span></div><p>{c.client} · {c.issue}</p><small>Assigned to {c.owner}</small></div><div className="exception-value"><strong>{money(c.amount)}</strong><StatusPill value={c.status}/></div><button className="secondary-button small-button" onClick={()=>cycle(c.id)}>{c.status==="Open"?"Start review":c.status==="In review"?"Resolve":"Reopen"}</button></div>)}</div><div className="table-foot">Status changes are saved to the workspace when signed in; demo changes stay in this browser. <span>{cases.filter(c=>c.status==="Resolved").length} resolved</span></div></section>;
 }
 function Reports({results,cases,period,onExport}:{results:MatchResult[];cases:CaseItem[];period:string;onExport:()=>void}) {
   const total=results.length||1; const exact=results.filter(r=>r.category==="exact_match").length; const partial=results.filter(r=>r.category==="partial_match").length; const missing=results.filter(r=>r.category!=="exact_match"&&r.category!=="partial_match").length;
