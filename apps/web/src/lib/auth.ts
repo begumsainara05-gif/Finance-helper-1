@@ -47,7 +47,7 @@ function tokenExpiry(token: string): number {
 function loadGoogleIdentity(): Promise<void> {
   if (window.google?.accounts?.id) return Promise.resolve();
   if (googleScriptPromise) return googleScriptPromise;
-  googleScriptPromise = new Promise((resolve, reject) => {
+  googleScriptPromise = new Promise<void>((resolve, reject) => {
     let script = document.getElementById("google-identity-services") as HTMLScriptElement | null;
     if (!script) {
       script = document.createElement("script");
@@ -71,7 +71,7 @@ function loadGoogleIdentity(): Promise<void> {
     googleScriptPromise = null;
     throw error;
   });
-  return googleScriptPromise;
+  return googleScriptPromise!;
 }
 
 export async function renderGoogleSignInButton(
