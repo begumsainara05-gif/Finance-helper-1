@@ -10,9 +10,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select, text
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .db import get_db
@@ -147,6 +146,8 @@ def create_workspace(payload:WorkspaceCreate,claims:dict=Depends(get_claims),db:
     db.flush()
     membership=Membership(organization_id=organization.id,user_id=user.id,role="owner",status="active")
     db.add(membership)
+    if db.bind and db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT set_config('app.organization_id', :org_id, true)"), {"org_id": str(organization.id)})
     db.add(AuditEvent(organization_id=organization.id,actor_user_id=user.id,action="workspace.created",resource_type="organization",resource_id=organization.id,event_metadata={"name":organization.name}))
     db.commit()
     return {"id":str(organization.id),"name":organization.name,"role":"owner"}
@@ -277,7 +278,7 @@ def get_run_results(run_id:UUID,context:WorkspaceContext=Depends(get_workspace_c
 
 def _safe_csv_cell(value):
     text_value="" if value is None else str(value)
-    if text_value.startswith(("=","+","-","@","\t","\r")):
+    if text_value.lstrip(" \\t\\r\\n").startswith(("=","+","-","@")):
         return "'" + text_value
     return text_value
 
