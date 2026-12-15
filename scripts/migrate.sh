@@ -22,7 +22,10 @@ fi
 
 for migration in "${migrations[@]}"; do
   version="$(basename "$migration")"
-  applied="$(psql "$MIGRATION_DATABASE_URL" -At -v version="$version" -c "SELECT EXISTS (SELECT 1 FROM public.schema_migrations WHERE version = :'version');")"
+  applied="$(psql "$MIGRATION_DATABASE_URL" -At -v version="$version" <<'SQL'
+SELECT EXISTS (SELECT 1 FROM public.schema_migrations WHERE version = :'version');
+SQL
+)"
   if [ "$applied" = "t" ]; then
     echo "Already applied: $version"
     continue
