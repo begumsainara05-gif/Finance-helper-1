@@ -186,3 +186,22 @@ def test_cors_allows_authenticated_workspace_patch_requests(workspace):
     assert "PATCH" in response.headers["access-control-allow-methods"]
     assert "authorization" in response.headers["access-control-allow-headers"].lower()
     assert "x-organization-id" in response.headers["access-control-allow-headers"].lower()
+
+
+def test_new_verified_identity_can_create_first_owner_workspace(workspace):
+    client, _, engine = workspace
+    app.dependency_overrides[get_claims] = lambda: {
+        "iss": "https://identity.example.test",
+        "sub": "first-time-owner",
+        "email": "owner@example.test",
+        "email_verified": True,
+    }
+    created = client.post("/api/v1/workspaces", json={"name": "New Synthetic Practice"})
+    assert created.status_code == 201
+    assert created.json()["role"] == "owner"
+    listed = client.get("/api/v1/workspaces")
+    assert listed.status_code == 200
+    assert listed.json() == [created.json()]
+    with Session(engine) as db:
+        user = db.scalar(select(User).where(User.identity_subject=="first-time-owner"))
+        assert user is not None and user.email == "owner@example.test"
