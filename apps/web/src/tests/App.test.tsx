@@ -9,7 +9,7 @@ describe("Finance Helper workspace", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Clients" }));
     expect(screen.getByRole("heading", { name: "Clients" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Exceptions" }));
+    fireEvent.click(screen.getByRole("button", { name: /Exceptions/ }));
     expect(screen.getByRole("heading", { name: "Exceptions" })).toBeInTheDocument();
   });
 
