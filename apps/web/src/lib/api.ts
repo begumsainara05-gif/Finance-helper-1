@@ -121,16 +121,20 @@ export async function updateTeamMember(id: string, role: TeamMember["role"], sta
 }
 
 export async function createImport(clientId: string, period: string, source: "gstr2b" | "purchase", rows: Invoice[]): Promise<{ id: string; status: string; row_count?: number; replayed: boolean }> {
+  const normalizedRows = rows.map(row => ({
+    id: row.id, supplier_gstin: row.supplierGstin, invoice_number: row.invoiceNumber,
+    invoice_date: row.invoiceDate, taxable_value: row.taxableValue, tax_amount: row.taxAmount
+  }));
+  const fingerprintInput = JSON.stringify({ client_id: clientId, period, source_kind: source, rows: normalizedRows });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fingerprintInput));
+  const idempotencyKey = "fh-" + Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2, "0")).join("");
   return request("/clients/" + encodeURIComponent(clientId) + "/imports", {
     method: "POST",
     body: JSON.stringify({
       tax_period: period,
       source_kind: source === "gstr2b" ? "gstr2b" : "purchase_register",
-      idempotency_key: crypto.randomUUID(),
-      rows: rows.map(row => ({
-        id: row.id, supplier_gstin: row.supplierGstin, invoice_number: row.invoiceNumber,
-        invoice_date: row.invoiceDate, taxable_value: row.taxableValue, tax_amount: row.taxAmount
-      }))
+      idempotency_key: idempotencyKey,
+      rows: normalizedRows
     })
   });
 }
