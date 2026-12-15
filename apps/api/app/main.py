@@ -3,7 +3,7 @@ import os
 import re
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -63,10 +63,12 @@ class PreviewRequest(BaseModel):
 
 @app.get("/api/v1/health")
 def health():
-    return {"status": "ok", "service": "finance-helper-api", "mode": "stateless-preview"}
+    return {"status": "ok", "service": "finance-helper-api", "mode": "workspace-api"}
 
 @app.post("/api/v1/reconciliation/preview")
 def preview(payload: PreviewRequest):
+    if os.getenv("APP_ENV", "production").strip().lower() != "development":
+        raise HTTPException(status_code=404, detail="Stateless preview is disabled outside development.")
     left = [Invoice.from_input(x.model_dump()) for x in payload.gstr2b]
     right = [Invoice.from_input(x.model_dump()) for x in payload.purchase]
     return {"rules_version": "demo-v0.1", "results": [r.to_dict() for r in reconcile(left, right)]}

@@ -1,7 +1,12 @@
+import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 
 client = TestClient(app)
+
+@pytest.fixture(autouse=True)
+def development_preview_mode(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "development")
 
 def row(identifier, source, amount=100, invoice_date="2026-11-01"):
     return {"id":identifier,"supplier_gstin":"18ABCDE1234F1Z5","invoice_number":"INV-1","invoice_date":invoice_date,"taxable_value":amount,"tax_amount":18,"source":source}
@@ -26,3 +31,9 @@ def test_rejects_invalid_iso_date():
 def test_rejects_wrong_source_collection():
     response=client.post("/api/v1/reconciliation/preview",json={"gstr2b":[row("g1","purchase")],"purchase":[]})
     assert response.status_code==422
+
+
+def test_public_preview_is_disabled_outside_development(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    response = client.post("/api/v1/reconciliation/preview", json={"gstr2b": [], "purchase": []})
+    assert response.status_code == 404

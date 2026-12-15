@@ -26,7 +26,7 @@ cd apps/api
 pytest
 uvicorn app.main:app --reload --port 8000
 ```
-Set `DATABASE_URL`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` and `CORS_ORIGINS`. Apply the ordered SQL migrations in `database/migrations/` to an isolated development database before using persistent workspace routes. The application runtime DB role must not own tables or bypass RLS. The API's preview route remains synthetic-only and unauthenticated.
+Set `APP_ENV=development`, `DATABASE_URL`, `OIDC_ISSUER`, `OIDC_AUDIENCE`, `OIDC_JWKS_URL` and `CORS_ORIGINS`. The unauthenticated stateless preview endpoint is available only when `APP_ENV=development`; it returns 404 in other environments. Apply the ordered SQL migrations in `database/migrations/` to an isolated development database before using persistent workspace routes. The application runtime DB role must not own tables or bypass RLS. The API's preview route remains synthetic-only and unauthenticated.
 
 Web: http://localhost:5173
 API health: http://localhost:8000/api/v1/health

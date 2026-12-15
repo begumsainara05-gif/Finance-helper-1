@@ -9,6 +9,7 @@ Configure an OIDC public SPA client with Authorization Code + PKCE (S256), exact
 - `OIDC_AUDIENCE`
 - `OIDC_JWKS_URL`
 - `CORS_ORIGINS` (comma-separated exact web origins)
+- `APP_ENV=production` (required in deployed environments; this disables the unauthenticated development preview endpoint)
 
 Configure web build variables using `.env.example`. All `VITE_*` values are public and compiled into the browser bundle.
 
@@ -28,7 +29,7 @@ The repository includes Dockerfiles for the API and static web app. Build from t
 - API: `docker build -f Dockerfile.api -t finance-helper-api .`
 - Web: `docker build -f Dockerfile.web --build-arg VITE_API_BASE_URL=https://api.example.com/api/v1 --build-arg VITE_OIDC_ISSUER=https://identity.example.com/tenant --build-arg VITE_OIDC_CLIENT_ID=finance-helper-web --build-arg VITE_OIDC_REDIRECT_URI=https://app.example.com/auth/callback -t finance-helper-web .`
 
-The web image serves the SPA fallback for `/auth/callback` on port 8080 and exposes `/healthz`. Configure API CORS to the exact web origin. Build-time `VITE_*` values are public and must not contain secrets. Supply API database/OIDC settings through the hosting platform secret manager at runtime. Do not expose PostgreSQL publicly or bake database credentials/provider secrets into images.
+The web image serves the SPA fallback for `/auth/callback` on port 8080 and exposes `/healthz`. Configure API CORS to the exact web origin. Build-time `VITE_*` values are public and must not contain secrets. Supply API database/OIDC settings through the hosting platform secret manager at runtime. Set `APP_ENV=production`; do not rely on the development default from the local environment template. Do not expose PostgreSQL publicly or bake database credentials/provider secrets into images.
 
 CI builds both production containers with synthetic placeholder public OIDC values, starts them and checks the API health endpoint plus the web health and SPA callback routes. A successful container smoke test does not prove that a real provider, database or hosting platform is configured.
 

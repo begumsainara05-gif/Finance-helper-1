@@ -35,6 +35,6 @@ Exception assignment is available to owner/admin/reviewer/preparer roles; the AP
 
 CI includes frontend typecheck/tests/build, Python dependency audit/API tests, and PostgreSQL 16 RLS tests for cross-tenant read/write isolation. This does not replace a production database review or provider-backed staging test.
 
-No live OIDC provider or production PostgreSQL/RLS deployment has been configured or independently tested. The stateless preview route remains unauthenticated and synthetic-only; disable or restrict it before any real-data deployment.
+No live OIDC provider or production PostgreSQL/RLS deployment has been configured or independently tested. The stateless preview route is unauthenticated but now returns 404 unless `APP_ENV=development`. Deployed environments must explicitly set `APP_ENV=production`; keep this route out of staging/production.
 
 Not yet implemented: invitation workflow, secure raw-file upload/quarantine/scanning, exception comments/history, background workers, production migration automation, provider-backed production RLS verification, backup/restore, monitoring, deployment, independent CA validation, legal/privacy approval and physical-device accessibility verification.
