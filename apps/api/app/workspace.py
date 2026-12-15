@@ -115,6 +115,11 @@ class ExceptionUpdate(BaseModel):
     status: Literal["open","in_review","resolved"]
     assigned_user_id: UUID | None = None
 
+class MemberUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["owner","admin","reviewer","preparer","viewer"]
+    status: Literal["active","suspended","revoked"]
+
 @router.get("/workspaces")
 def list_workspaces(claims: dict = Depends(get_claims), db: Session = Depends(get_db)):
     rows = db.execute(select(Organization, Membership).join(Membership, Membership.organization_id == Organization.id).join(User, User.id == Membership.user_id).where(User.identity_issuer == claims.get("iss"), User.identity_subject == claims.get("sub"), Membership.status == "active").order_by(Organization.name)).all()
@@ -262,3 +267,32 @@ def export_run_csv(run_id:UUID,context:WorkspaceContext=Depends(get_workspace_co
     db.commit()
     filename=f"finance-helper-{run.tax_period}-{run.id}.csv"
     return Response(content="\ufeff"+output.getvalue(),media_type="text/csv; charset=utf-8",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Cache-Control":"no-store"})
+
+
+@router.get("/team")
+def list_team(context:WorkspaceContext=Depends(require_roles("owner","admin","reviewer")),db:Session=Depends(get_db)):
+    rows=db.execute(select(User,Membership).join(Membership,Membership.user_id==User.id).where(Membership.organization_id==context.organization_id).order_by(User.email,User.id)).all()
+    return [{"user_id":str(user.id),"email":user.email,"role":membership.role,"status":membership.status} for user,membership in rows]
+
+@router.patch("/team/{user_id}")
+def update_team_member(user_id:UUID,payload:MemberUpdate,context:WorkspaceContext=Depends(require_roles("owner","admin")),db:Session=Depends(get_db)):
+    membership=db.scalar(select(Membership).where(Membership.organization_id==context.organization_id,Membership.user_id==user_id))
+    if membership is None: raise HTTPException(status_code=404,detail="Workspace member not found.")
+    if user_id==context.user_id: raise HTTPException(status_code=409,detail="You cannot change your own workspace role or membership status.")
+    if context.role!="owner" and (membership.role in {"owner","admin"} or payload.role in {"owner","admin"}):
+        raise HTTPException(status_code=403,detail="Only an owner can change owner or admin access.")
+    if membership.role=="owner" and (payload.role!="owner" or payload.status!="active"):
+        active_owners=db.scalar(select(Membership.user_id).where(Membership.organization_id==context.organization_id,Membership.role=="owner",Membership.status=="active").limit(2))
+        owner_count=len(db.scalars(select(Membership.user_id).where(Membership.organization_id==context.organization_id,Membership.role=="owner",Membership.status=="active")).all())
+        if owner_count<=1: raise HTTPException(status_code=409,detail="The last active owner cannot be demoted or suspended.")
+    membership.role=payload.role
+    membership.status=payload.status
+    db.add(AuditEvent(organization_id=context.organization_id,actor_user_id=context.user_id,action="team.member_updated",resource_type="membership",resource_id=user_id,event_metadata={"role":payload.role,"status":payload.status}))
+    db.commit()
+    return {"user_id":str(user_id),"role":membership.role,"status":membership.status}
+
+@router.get("/audit-events")
+def list_audit_events(limit:int=100,context:WorkspaceContext=Depends(require_roles("owner","admin")),db:Session=Depends(get_db)):
+    if limit<1 or limit>200: raise HTTPException(status_code=422,detail="limit must be between 1 and 200.")
+    rows=db.scalars(select(AuditEvent).where(AuditEvent.organization_id==context.organization_id).order_by(AuditEvent.created_at.desc()).limit(limit)).all()
+    return [{"id":str(x.id),"actor_user_id":str(x.actor_user_id) if x.actor_user_id else None,"action":x.action,"resource_type":x.resource_type,"resource_id":str(x.resource_id) if x.resource_id else None,"metadata":x.event_metadata,"created_at":x.created_at.isoformat()} for x in rows]
