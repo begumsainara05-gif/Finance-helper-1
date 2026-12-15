@@ -37,3 +37,11 @@ def test_public_preview_is_disabled_outside_development(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
     response = client.post("/api/v1/reconciliation/preview", json={"gstr2b": [], "purchase": []})
     assert response.status_code == 404
+
+
+def test_csv_export_cell_formula_injection_is_neutralized():
+    from app.workspace import _safe_csv_cell
+
+    for dangerous in ("=1+1", "+SUM(A1:A2)", "-1+2", "@SUM(A1:A2)", "  =1+1"):
+        assert _safe_csv_cell(dangerous).startswith("'")
+    assert _safe_csv_cell("ordinary invoice") == "ordinary invoice"
