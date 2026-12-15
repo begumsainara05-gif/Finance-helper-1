@@ -39,4 +39,23 @@ describe("Finance Helper workspace", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Start review" })[0]);
     expect(screen.getAllByText("In review").length).toBeGreaterThan(1);
   });
+  it("keeps reconciliation files and results separate for each tax period", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Reconciliation" }));
+    const period = screen.getByRole("combobox", { name: "Tax period" });
+    expect(screen.getAllByText("4 rows currently loaded")).toHaveLength(2);
+    fireEvent.change(period, { target: { value: "2026-10" } });
+    expect(screen.getByText("Source files · October 2026")).toBeInTheDocument();
+    expect(screen.getAllByText("0 rows currently loaded")).toHaveLength(2);
+    fireEvent.change(period, { target: { value: "2026-11" } });
+    expect(screen.getAllByText("4 rows currently loaded")).toHaveLength(2);
+  });
+
+  it("updates the report period heading when the month changes", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Reports" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Tax period" }), { target: { value: "2026-10" } });
+    expect(screen.getByText("PERIOD SUMMARY · OCTOBER 2026")).toBeInTheDocument();
+  });
+
 });
