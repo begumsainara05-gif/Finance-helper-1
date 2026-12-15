@@ -261,4 +261,4 @@ def export_run_csv(run_id:UUID,context:WorkspaceContext=Depends(get_workspace_co
     db.add(AuditEvent(organization_id=context.organization_id,actor_user_id=context.user_id,action="reconciliation.exported",resource_type="reconciliation_run",resource_id=run.id,event_metadata={"row_count":len(rows),"format":"csv"}))
     db.commit()
     filename=f"finance-helper-{run.tax_period}-{run.id}.csv"
-    return Response(content="\\ufeff"+output.getvalue(),media_type="text/csv; charset=utf-8",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Cache-Control":"no-store"})
+    return Response(content="\ufeff"+output.getvalue(),media_type="text/csv; charset=utf-8",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Cache-Control":"no-store"})

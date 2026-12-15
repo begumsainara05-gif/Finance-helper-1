@@ -8,7 +8,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
-from app.models import AuditEvent, Membership, Organization, User
+from app.models import AuditEvent, Client, Membership, Organization, User
 from app.security import get_claims
 
 @pytest.fixture
@@ -88,12 +88,16 @@ def test_imports_are_idempotent_and_runs_persist_exceptions(workspace):
     assert exceptions.status_code == 200
     assert len(exceptions.json()) == 2
     exception_id = exceptions.json()[0]["id"]
+    with Session(engine) as db:
+        member_id = db.scalar(select(User.id))
+    assigned = client.patch(f"/api/v1/exceptions/{exception_id}", headers=headers, json={"status": "open", "assigned_user_id": str(member_id)})
+    assert assigned.status_code == 200 and assigned.json()["assigned_user_id"] == str(member_id)
     updated = client.patch(f"/api/v1/exceptions/{exception_id}", headers=headers, json={"status": "in_review"})
     assert updated.status_code == 200
     assert updated.json()["status"] == "in_review"
-    assigned = client.patch(f"/api/v1/exceptions/{exception_id}", headers=headers, json={"status": "in_review", "assigned_user_id": str(uuid.uuid4())})
-    assert assigned.status_code == 422
-    # Updating status without an assignee must preserve any existing assignment.
+    assert updated.json()["assigned_user_id"] == str(member_id)
+    invalid_assignee = client.patch(f"/api/v1/exceptions/{exception_id}", headers=headers, json={"status": "in_review", "assigned_user_id": str(uuid.uuid4())})
+    assert invalid_assignee.status_code == 422
     results = client.get(f"/api/v1/reconciliation-runs/{run.json()['id']}/results", headers=headers)
     assert results.status_code == 200 and len(results.json()["results"]) == 3
     exported = client.get(f"/api/v1/reconciliation-runs/{run.json()['id']}/export.csv", headers=headers)
@@ -112,10 +116,18 @@ def test_import_rejects_idempotency_key_reuse_for_other_payload(workspace):
     changed = {**payload, "rows": [_invoice("g1", "INV-CHANGED")] }
     assert client.post(f"/api/v1/clients/{client_id}/imports", headers=headers, json=changed).status_code == 409
 
-def test_import_and_run_cannot_access_another_tenant_client(workspace):
-    client, _, _ = workspace
-    response = client.post(f"/api/v1/clients/{uuid.uuid4()}/imports", headers={"X-Organization-ID": str(uuid.uuid4())}, json={})
-    assert response.status_code == 403
+def test_import_cannot_access_another_tenant_client(workspace):
+    client, org_id, engine = workspace
+    with Session(engine) as db:
+        other_org = Organization(name="Other Synthetic Practice")
+        db.add(other_org)
+        db.flush()
+        other_client = Client(organization_id=other_org.id, display_name="Private Other Tenant", gstin=None, status="active")
+        db.add(other_client)
+        db.commit()
+        other_client_id = other_client.id
+    response = client.get(f"/api/v1/clients/{other_client_id}/imports?tax_period=2026-11", headers={"X-Organization-ID": str(org_id)})
+    assert response.status_code == 404
 
 
 def test_invalid_organization_header_is_rejected(workspace):
