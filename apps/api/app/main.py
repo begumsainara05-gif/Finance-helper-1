@@ -7,8 +7,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .reconciliation import Invoice, reconcile
+from .workspace import router as workspace_router
 
 app = FastAPI(title="Finance Helper API", version="0.1.0", docs_url="/api/docs")
+app.include_router(workspace_router)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
