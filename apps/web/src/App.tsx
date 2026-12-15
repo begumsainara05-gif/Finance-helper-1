@@ -3,6 +3,7 @@ import { Activity, ArrowDownToLine, ArrowRight, Bell, Building2, CalendarDays, C
 import { demoGstr2b, demoPurchase } from "./data/demo";
 import { parseInvoiceCsv, reconcile, type MatchResult } from "./domain/reconcile";
 import { readStore, writeStore } from "./lib/storage";
+import { previewOnServer } from "./lib/api";
 
 type Client = { id: string; name: string; gstin: string; status: "Active" | "Review" | "Onboarding"; lastActivity: string };
 type CaseItem = { id: string; client: string; invoice: string; issue: string; owner: string; status: "Open" | "In review" | "Resolved"; amount: number };
@@ -76,9 +77,18 @@ export default function App() {
     event.target.value = "";
   }
 
-  function runReconciliation() {
-    setResults(reconcile(gstrRows, purchaseRows));
-    setNotice("Reconciliation preview completed using the current deterministic rules.");
+  async function runReconciliation() {
+    const localResults = reconcile(gstrRows, purchaseRows);
+    try {
+      const serverResults = await previewOnServer(gstrRows, purchaseRows);
+      setResults(serverResults ?? localResults);
+      setImportError("");
+      setNotice(serverResults ? "Server reconciliation preview completed." : "Local deterministic preview completed.");
+    } catch (error) {
+      setResults(localResults);
+      setImportError(error instanceof Error ? error.message + " Local preview shown instead." : "Server preview unavailable. Local preview shown instead.");
+      setNotice("Using local preview because the API could not be reached.");
+    }
     setPage("Reconciliation");
   }
 
