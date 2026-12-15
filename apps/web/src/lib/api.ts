@@ -25,7 +25,7 @@ export type ApiException = {
   category: string; explanation: ApiMatch; status: "open" | "in_review" | "resolved";
   assigned_user_id: string | null; created_at: string;
 };
-export type TeamMember = { user_id: string; email: string | null; role: Workspace["role"]; status: "active" | "suspended" | "revoked" };
+export type TeamMember = { user_id: string; email: string | null; role: Workspace["role"]; status: "active" | "suspended" | "revoked"; is_current_user: boolean };
 let activeWorkspaceId: string | null = null;
 
 export function setActiveWorkspace(id: string | null): void { activeWorkspaceId = id; }

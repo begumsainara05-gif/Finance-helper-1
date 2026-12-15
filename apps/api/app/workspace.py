@@ -303,7 +303,7 @@ def export_run_csv(run_id:UUID,context:WorkspaceContext=Depends(get_workspace_co
 @router.get("/team")
 def list_team(context:WorkspaceContext=Depends(require_roles("owner","admin","reviewer")),db:Session=Depends(get_db)):
     rows=db.execute(select(User,Membership).join(Membership,Membership.user_id==User.id).where(Membership.organization_id==context.organization_id).order_by(User.email,User.id)).all()
-    return [{"user_id":str(user.id),"email":user.email,"role":membership.role,"status":membership.status} for user,membership in rows]
+    return [{"user_id":str(user.id),"email":user.email,"role":membership.role,"status":membership.status,"is_current_user":user.id==context.user_id} for user,membership in rows]
 
 @router.patch("/team/{user_id}")
 def update_team_member(user_id:UUID,payload:MemberUpdate,context:WorkspaceContext=Depends(require_roles("owner","admin")),db:Session=Depends(get_db)):
