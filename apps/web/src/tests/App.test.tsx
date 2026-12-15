@@ -24,6 +24,7 @@ describe("Finance Helper workspace", () => {
 
   it("creates a client in the local demo workspace", () => {
     render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Clients" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Add client" })[0]);
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Client / business name"), { target: { value: "Riverstone Supplies" } });
@@ -36,6 +37,6 @@ describe("Finance Helper workspace", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /Exceptions/ }));
     fireEvent.click(screen.getAllByRole("button", { name: "Start review" })[0]);
-    expect(screen.getByText("In review")).toBeInTheDocument();
+    expect(screen.getAllByText("In review").length).toBeGreaterThan(1);
   });
 });
