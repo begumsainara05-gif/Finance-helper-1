@@ -15,13 +15,14 @@
 - Deterministic reconciliation with persisted run metadata, result explanations, exception creation, active-member assignment, status updates and audit records.
 - Formula-safe authenticated CSV export generated from persisted results.
 - Team role/status changes with role hierarchy, self-change restrictions and last-active-owner protection.
+- Root `package-lock.json` is committed (lockfile v3); `package.json` pins npm 10.9.9 and CI uses `npm ci` instead of floating `npm install`. A GitHub Actions workflow regenerates and commits the lockfile when the root manifest changes.
 - CI includes web typecheck/tests/build, Python dependency audit/API tests, PostgreSQL 16 cross-tenant RLS read/write integration tests, tracked migration application/idempotent rerun, production container builds and container health/SPA-route smoke tests. API tests also cover viewer denial for team/exception mutation and CSV formula-injection neutralization.
 - Product, architecture, data, reconciliation, API, security, threat model, operations, QA, user, release and counsel-review legal template documents.
 
 ## Latest verified automated run
-- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49550907576
-- Exact commit tested: `7dd68ae8373eb144784e0d228ce976a2c637a12d`
-- Result: **success** — frontend typecheck/tests/build, npm audit, Python dependency audit, API tests (including the new negative permission and CSV formula-injection tests), PostgreSQL 16 tenant-isolation tests, migration application/idempotent rerun, production container builds and container health/SPA-route smoke tests all passed.
+- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49552387962
+- Exact commit tested: `5ecc89a50487cd4e6ba94d443a24105b9af28027`
+- Result: **success** — `npm ci`, npm audit, frontend typecheck/tests/build, Python dependency audit, API tests, PostgreSQL 16 tenant-isolation tests, migration application/idempotent rerun, production container builds and container health/SPA-route smoke tests all passed.
 
 ## Not implemented or not verified
 - Live OIDC provider tenant/client configuration, redirect-origin verification and provider-backed login test.
