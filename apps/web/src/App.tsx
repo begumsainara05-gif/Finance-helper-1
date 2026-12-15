@@ -146,7 +146,7 @@ export default function App() {
     e.preventDefault();
     const name = clientName.trim();
     const gstin = clientGstin.trim().toUpperCase();
-    if (!name || !/^[0-9A-Z]{15}$/.test(gstin)) { setNotice("Enter a client name and a 15-character GSTIN-shaped demo value."); return; }
+    if (!name || !/^[0-9A-Z]{15}$/.test(gstin)) { setNotice("Enter a client name and a 15-character GSTIN-shaped identifier."); return; }
     try {
       if (authState === "signed-in") {
         const created = await createClientApi(name, gstin);
@@ -163,19 +163,20 @@ export default function App() {
     if (!file) return;
     try {
       const rows = parseInvoiceCsv(await file.text(), source);
+      let successMessage = source === "gstr2b" ? "GSTR-2B file validated." : "Purchase register validated.";
       if (authState === "signed-in") {
         if (!selectedClient) throw new Error("Open a client from the Clients page before importing source files.");
         const result = await createImport(selectedClient.id, period, source, rows);
         const countKey = selectedClient.id + ":" + period;
         setSourceCounts(prev => ({ ...prev, [countKey]: { ...(prev[countKey] ?? {gstr2b:0,purchase:0}), [source === "gstr2b" ? "gstr2b" : "purchase"]: rows.length } }));
-        setNotice(result.replayed ? "This import was already received." : rows.length + " validated rows saved to the workspace.");
+        successMessage = result.replayed ? "This import was already received." : rows.length + " validated rows saved to the workspace.";
       }
       setPeriodWorkspaces(prev => {
         const current = prev[period] ?? emptyPeriodWorkspace;
         return { ...prev, [period]: source === "gstr2b" ? { ...current, gstrRows: rows } : { ...current, purchaseRows: rows } };
       });
       setImportError("");
-      setNotice(source === "gstr2b" ? "GSTR-2B file validated." : "Purchase register validated.");
+      setNotice(successMessage);
     } catch (error) { setImportError(error instanceof Error ? error.message : "Unable to read this CSV."); }
     event.target.value = "";
   }
@@ -266,7 +267,7 @@ export default function App() {
         <footer className="footer"><span>© {today.getFullYear()} Finance Helper</span><span><ShieldCheck size={13}/> {authState === "demo" ? "Synthetic demo data · Not for tax decisions" : "Workspace data · Professional review required"}</span><button onClick={() => setNotice("Product documentation is available in the repository docs folder.")}>Documentation</button></footer>
       </div>
     </main>
-    {showClientForm && <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setShowClientForm(false); }}><form className="modal" role="dialog" aria-modal="true" aria-labelledby="client-dialog-title" onSubmit={addClient}><div className="modal-head"><div><span className="eyebrow">CLIENT MANAGEMENT</span><h2 id="client-dialog-title">Add a client</h2></div><button type="button" className="icon-button" aria-label="Close dialog" onClick={() => setShowClientForm(false)}><X size={18}/></button></div><label>Client / business name<input autoFocus value={clientName} onChange={e => setClientName(e.target.value)} placeholder="e.g. Riverstone Supplies" required/></label><label>GSTIN-shaped demo identifier<input value={clientGstin} onChange={e => setClientGstin(e.target.value.toUpperCase())} maxLength={15} placeholder="15 characters" required/></label><p className="form-hint">{authState === "signed-in" ? "Enter the client identifier supplied by your practice. Do not use this development deployment for real taxpayer data." : "Use fabricated identifiers only. Demo data is stored in this browser."}</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowClientForm(false)}>Cancel</button><button type="submit" className="primary-button">Create client</button></div></form></div>}
+    {showClientForm && <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setShowClientForm(false); }}><form className="modal" role="dialog" aria-modal="true" aria-labelledby="client-dialog-title" onSubmit={addClient}><div className="modal-head"><div><span className="eyebrow">CLIENT MANAGEMENT</span><h2 id="client-dialog-title">Add a client</h2></div><button type="button" className="icon-button" aria-label="Close dialog" onClick={() => setShowClientForm(false)}><X size={18}/></button></div><label>Client / business name<input autoFocus value={clientName} onChange={e => setClientName(e.target.value)} placeholder="e.g. Riverstone Supplies" required/></label><label>GSTIN-shaped identifier (15 characters)<input value={clientGstin} onChange={e => setClientGstin(e.target.value.toUpperCase())} maxLength={15} placeholder="15 characters" required/></label><p className="form-hint">{authState === "signed-in" ? "Enter the client identifier supplied by your practice. Do not use this development deployment for real taxpayer data." : "Use fabricated identifiers only. Demo data is stored in this browser."}</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowClientForm(false)}>Cancel</button><button type="submit" className="primary-button">Create client</button></div></form></div>}
     {notice && <div className="toast" role="status"><CheckCircle2 size={17}/>{notice}<button aria-label="Dismiss notification" onClick={() => setNotice("")}><X size={15}/></button></div>}
   </div>;
 }
