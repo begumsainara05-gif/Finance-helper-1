@@ -67,4 +67,13 @@ describe("Finance Helper workspace", () => {
     expect(screen.queryByText("B-778")).not.toBeInTheDocument();
   });
 
+  it("applies the compact tables setting to data tables", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    const toggle = screen.getByRole("switch", { name: "Compact tables" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(document.documentElement).toHaveAttribute("data-compact-tables", "true");
+  });
+
 });
