@@ -96,6 +96,10 @@ export async function createClient(name: string, gstin: string): Promise<ApiClie
   return request<ApiClient>("/clients", { method: "POST", body: JSON.stringify({ display_name: name, gstin }) });
 }
 
+export async function updateClientStatus(id: string, status: ApiClient["status"]): Promise<ApiClient> {
+  return request<ApiClient>("/clients/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify({ status }) });
+}
+
 export async function listImports(clientId:string,period:string): Promise<ApiImport[]> {
   return request<ApiImport[]>("/clients/"+encodeURIComponent(clientId)+"/imports?tax_period="+encodeURIComponent(period));
 }
