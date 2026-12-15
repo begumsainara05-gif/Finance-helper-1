@@ -15,5 +15,6 @@
 .auth-card p{margin:0;color:var(--muted);line-height:1.6}
 .auth-card small{font-size:12px;color:var(--muted);line-height:1.5}
 .auth-submit{width:100%;justify-content:center;margin-top:6px}
+.google-signin-host{width:100%;min-height:44px;display:flex;align-items:center;justify-content:flex-start;margin-top:6px}
 .auth-error{width:100%;padding:11px 13px;border:1px solid #e4b6ad;border-radius:10px;color:#9c3f32;background:#fff4f1;font-size:13px;line-height:1.5}
 .workspace-picker{max-width:170px;border:1px solid var(--border);border-radius:9px;padding:7px 9px;background:var(--panel);color:var(--text);font:inherit;font-size:12px}
