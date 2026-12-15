@@ -50,6 +50,16 @@ def require_roles(*allowed: str):
         return context
     return dependency
 
+class WorkspaceCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=160)
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value: raise ValueError("Workspace name cannot be blank.")
+        return value
+
 class ClientCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     display_name: str = Field(min_length=1, max_length=200)
@@ -119,6 +129,27 @@ class MemberUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: Literal["owner","admin","reviewer","preparer","viewer"]
     status: Literal["active","suspended","revoked"]
+
+@router.post("/workspaces",status_code=201)
+def create_workspace(payload:WorkspaceCreate,claims:dict=Depends(get_claims),db:Session=Depends(get_db)):
+    issuer=claims.get("iss")
+    subject=claims.get("sub")
+    if not isinstance(issuer,str) or not issuer or not isinstance(subject,str) or not subject:
+        raise HTTPException(status_code=401,detail="Verified identity is missing required issuer or subject claims.")
+    user=db.scalar(select(User).where(User.identity_issuer==issuer,User.identity_subject==subject))
+    if user is None:
+        verified_email=claims.get("email") if claims.get("email_verified") is True else None
+        user=User(identity_issuer=issuer,identity_subject=subject,email=verified_email)
+        db.add(user)
+        db.flush()
+    organization=Organization(name=payload.name)
+    db.add(organization)
+    db.flush()
+    membership=Membership(organization_id=organization.id,user_id=user.id,role="owner",status="active")
+    db.add(membership)
+    db.add(AuditEvent(organization_id=organization.id,actor_user_id=user.id,action="workspace.created",resource_type="organization",resource_id=organization.id,event_metadata={"name":organization.name}))
+    db.commit()
+    return {"id":str(organization.id),"name":organization.name,"role":"owner"}
 
 @router.get("/workspaces")
 def list_workspaces(claims: dict = Depends(get_claims), db: Session = Depends(get_db)):
