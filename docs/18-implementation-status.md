@@ -19,9 +19,9 @@
 - Product, architecture, data, reconciliation, API, security, threat model, operations, QA, user, release and counsel-review legal template documents.
 
 ## Latest verified automated run
-- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49543167702
-- Exact commit tested: `5067da5b27beafa5cfcfe4713c683d5558492730`
-- Result: **success** — frontend and API/PostgreSQL integration jobs passed.
+- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49544643123
+- Exact commit tested: `d02c7b9958836438b1aec814ee62e69d7729ef49`
+- Result: **success** — frontend typecheck/tests/build, Python dependency audit/API tests, PostgreSQL 16 tenant-isolation tests, tracked migration application and idempotent migration rerun all passed.
 
 ## Not implemented or not verified
 - Live OIDC provider tenant/client configuration, redirect-origin verification and provider-backed login test.
