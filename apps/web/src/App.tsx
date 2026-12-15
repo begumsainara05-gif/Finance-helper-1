@@ -1,0 +1,169 @@
+import { useEffect, useMemo, useState } from "react";
+import { Activity, ArrowDownToLine, ArrowRight, Bell, Building2, CalendarDays, Check, ChevronDown, CircleHelp, FileSpreadsheet, Filter, LayoutDashboard, Menu, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Users, WalletCards, X, AlertCircle, CheckCircle2, Clock3, Upload, RefreshCw } from "lucide-react";
+import { demoGstr2b, demoPurchase } from "./data/demo";
+import { parseInvoiceCsv, reconcile, type MatchResult } from "./domain/reconcile";
+import { readStore, writeStore } from "./lib/storage";
+
+type Client = { id: string; name: string; gstin: string; status: "Active" | "Review" | "Onboarding"; lastActivity: string };
+type CaseItem = { id: string; client: string; invoice: string; issue: string; owner: string; status: "Open" | "In review" | "Resolved"; amount: number };
+type Page = "Overview" | "Clients" | "Reconciliation" | "Exceptions" | "Reports" | "Team" | "Settings";
+const initialClients: Client[] = [
+  { id: "C-1001", name: "Northstar Traders", gstin: "18AABCU9603R1ZM", status: "Active", lastActivity: "Today" },
+  { id: "C-1002", name: "Meadow Retail", gstin: "18AAACB1234F1Z5", status: "Review", lastActivity: "Yesterday" },
+  { id: "C-1003", name: "Aster Components", gstin: "18AAACD9988K1Z2", status: "Active", lastActivity: "12 Dec 2026" },
+  { id: "C-1004", name: "Bluepeak Services", gstin: "18AABCT7788P1Z8", status: "Onboarding", lastActivity: "10 Dec 2026" }
+];
+const initialCases: CaseItem[] = [
+  { id: "EX-2048", client: "Northstar Traders", invoice: "INV-1043", issue: "Invoice date differs", owner: "Ananya Das", status: "Open", amount: 3240 },
+  { id: "EX-2047", client: "Meadow Retail", invoice: "B-778", issue: "Taxable value variance", owner: "Rahul Sen", status: "In review", amount: 4500 },
+  { id: "EX-2046", client: "Aster Components", invoice: "D-091", issue: "Missing in purchase register", owner: "Unassigned", status: "Open", amount: 2160 }
+];
+const nav: { label: Page; icon: typeof LayoutDashboard; section: string }[] = [
+  { label: "Overview", icon: LayoutDashboard, section: "WORKSPACE" },
+  { label: "Clients", icon: Building2, section: "WORKSPACE" },
+  { label: "Reconciliation", icon: FileSpreadsheet, section: "WORKSPACE" },
+  { label: "Exceptions", icon: AlertCircle, section: "WORKSPACE" },
+  { label: "Reports", icon: Activity, section: "INSIGHTS" },
+  { label: "Team", icon: Users, section: "MANAGE" },
+  { label: "Settings", icon: Settings, section: "MANAGE" }
+];
+const money = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
+const monthLabel = (m: string) => new Date(m + "-01T00:00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+
+export default function App() {
+  const [page, setPage] = useState<Page>("Overview");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [period, setPeriod] = useState("2026-11");
+  const [clients, setClients] = useState<Client[]>(() => readStore("clients", initialClients));
+  const [cases, setCases] = useState<CaseItem[]>(() => readStore("cases", initialCases));
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [showClientForm, setShowClientForm] = useState(false);
+  const [clientName, setClientName] = useState("");
+  const [clientGstin, setClientGstin] = useState("");
+  const [notice, setNotice] = useState("");
+  const [results, setResults] = useState<MatchResult[]>(() => reconcile(demoGstr2b, demoPurchase));
+  const [importError, setImportError] = useState("");
+  const [gstrRows, setGstrRows] = useState(demoGstr2b);
+  const [purchaseRows, setPurchaseRows] = useState(demoPurchase);
+
+  useEffect(() => writeStore("clients", clients), [clients]);
+  useEffect(() => writeStore("cases", cases), [cases]);
+  useEffect(() => { if (!notice) return; const id = window.setTimeout(() => setNotice(""), 3200); return () => window.clearTimeout(id); }, [notice]);
+
+  const filteredClients = useMemo(() => clients.filter(c => (c.name + " " + c.gstin + " " + c.id).toLowerCase().includes(query.toLowerCase()) && (statusFilter === "All" || c.status === statusFilter)), [clients, query, statusFilter]);
+  const openCases = cases.filter(c => c.status !== "Resolved").length;
+  const resolvedCases = cases.filter(c => c.status === "Resolved").length;
+  const changePage = (next: Page) => { setPage(next); setMobileOpen(false); setQuery(""); setStatusFilter("All"); };
+
+  function addClient(e: React.FormEvent) {
+    e.preventDefault();
+    const name = clientName.trim();
+    const gstin = clientGstin.trim().toUpperCase();
+    if (!name || !/^[0-9A-Z]{15}$/.test(gstin)) { setNotice("Enter a client name and a 15-character GSTIN-shaped demo value."); return; }
+    setClients(prev => [{ id: "C-" + (1000 + prev.length + 1), name, gstin, status: "Onboarding", lastActivity: "Just added" }, ...prev]);
+    setClientName(""); setClientGstin(""); setShowClientForm(false); setNotice("Client workspace created.");
+  }
+
+  async function importFile(event: React.ChangeEvent<HTMLInputElement>, source: "gstr2b" | "purchase") {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const rows = parseInvoiceCsv(await file.text(), source);
+      if (source === "gstr2b") setGstrRows(rows); else setPurchaseRows(rows);
+      setImportError("");
+      setNotice(source === "gstr2b" ? "GSTR-2B file validated." : "Purchase register validated.");
+    } catch (error) { setImportError(error instanceof Error ? error.message : "Unable to read this CSV."); }
+    event.target.value = "";
+  }
+
+  function runReconciliation() {
+    setResults(reconcile(gstrRows, purchaseRows));
+    setNotice("Reconciliation preview completed using the current deterministic rules.");
+    setPage("Reconciliation");
+  }
+
+  function exportCsv() {
+    const rows = [["Category", "Supplier GSTIN", "Invoice", "GSTR2B taxable", "Purchase taxable", "Explanation"], ...results.map(r => [r.category, r.gstr2b?.supplierGstin ?? r.purchase?.supplierGstin ?? "", r.gstr2b?.invoiceNumber ?? r.purchase?.invoiceNumber ?? "", r.gstr2b?.taxableValue ?? "", r.purchase?.taxableValue ?? "", r.explanation])];
+    const csv = rows.map(row => row.map(cell => '"' + String(cell).replace(/"/g, '""') + '"').join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a"); a.href = url; a.download = "finance-helper-workpaper-" + period + ".csv"; a.click(); URL.revokeObjectURL(url);
+    setNotice("Workpaper CSV exported.");
+  }
+
+  const title = page === "Overview" ? "Practice overview" : page;
+  const description: Record<Page, string> = {
+    Overview: "A clear view of your practice work and what needs attention.",
+    Clients: "Manage client workspaces and their reconciliation activity.",
+    Reconciliation: "Review matched records, differences and source lineage.",
+    Exceptions: "Assign, investigate and track items that need a human review.",
+    Reports: "Explore run summaries and export traceable workpapers.",
+    Team: "Workspace members and access responsibilities.",
+    Settings: "Workspace preferences and product configuration."
+  };
+
+  return <div className="app-shell">
+    <aside className={"sidebar " + (mobileOpen ? "sidebar-open" : "")}>
+      <div className="brand"><div className="brand-mark"><WalletCards size={20}/></div><div><strong>finance helper</strong><span>Practice workspace</span></div><button className="icon-button sidebar-close" aria-label="Close menu" onClick={() => setMobileOpen(false)}><X size={18}/></button></div>
+      <div className="workspace-switch"><div className="workspace-avatar">AP</div><div><strong>Alpine & Partners</strong><span>CA practice</span></div><ChevronDown size={15}/></div>
+      <nav aria-label="Main navigation">{["WORKSPACE", "INSIGHTS", "MANAGE"].map(section => <div className="nav-group" key={section}><p className="nav-label">{section}</p>{nav.filter(n => n.section === section).map(item => { const Icon = item.icon; return <button key={item.label} className={"nav-link " + (page === item.label ? "active" : "")} onClick={() => changePage(item.label)}><Icon size={18}/><span>{item.label}</span>{item.label === "Exceptions" && openCases > 0 && <em>{openCases}</em>}</button>; })}</div>)}</nav>
+      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17}/></div><strong>Need a hand?</strong><p>Explore the workflow guide and common questions.</p><button onClick={() => setNotice("Help centre is not connected in this local demo.")}>Open help <ArrowRight size={14}/></button></div><div className="profile"><div className="profile-avatar">AD</div><div><strong>Arjun Das</strong><span>Practice owner</span></div><button className="icon-button" aria-label="Profile options" onClick={() => changePage("Settings")}><Settings size={17}/></button></div></div>
+    </aside>
+    {mobileOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)}/>}
+    <main className="main-area">
+      <header className="topbar"><button className="icon-button mobile-menu" aria-label="Open menu" onClick={() => setMobileOpen(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <strong>{page}</strong></div><div className="top-actions"><span className="environment-pill"><i/> Demo workspace</span><button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNotice("You are all caught up.")}><Bell size={18}/><b/></button><div className="top-avatar">AD</div></div></header>
+      <div className="page-wrap">
+        <div className="page-heading"><div><div className="eyebrow">MONDAY, 15 DECEMBER 2026 <span>•</span> FINANCIAL YEAR 2026–27</div><h1>{title}</h1><p>{description}</p></div><div className="heading-actions"><label className="period-select"><CalendarDays size={16}/><select aria-label="Tax period" value={period} onChange={e => setPeriod(e.target.value)}>{Array.from({length: 12}, (_,i) => { const d = new Date(2026, i, 1); const v = d.toISOString().slice(0,7); return <option key={v} value={v}>{monthLabel(v)}</option>; })}</select><ChevronDown size={14}/></label>{page === "Clients" && <button className="primary-button" onClick={() => setShowClientForm(true)}><Plus size={17}/> Add client</button>}{page === "Reconciliation" && <button className="primary-button" onClick={runReconciliation}><RefreshCw size={16}/> Run preview</button>}</div></div>
+
+        {page === "Overview" && <Overview clients={clients} cases={cases} results={results} onNavigate={changePage} onRun={runReconciliation}/>}
+        {page === "Clients" && <Clients clients={filteredClients} query={query} setQuery={setQuery} status={statusFilter} setStatus={setStatusFilter} onAdd={() => setShowClientForm(true)} onOpen={() => changePage("Reconciliation")}/>}
+        {page === "Reconciliation" && <Reconciliation results={results} gstrRows={gstrRows.length} purchaseRows={purchaseRows.length} onExport={exportCsv} onImport={importFile} onRun={runReconciliation} error={importError}/>}
+        {page === "Exceptions" && <Exceptions cases={cases} setCases={setCases}/>}
+        {page === "Reports" && <Reports results={results} cases={cases} onExport={exportCsv}/>}
+        {page === "Team" && <Team/>}
+        {page === "Settings" && <SettingsPage/>}
+        <footer className="footer"><span>© 2026 Finance Helper</span><span><ShieldCheck size={13}/> Synthetic demo data · Not for tax decisions</span><button onClick={() => setNotice("Product documentation is available in the repository docs folder.")}>Documentation</button></footer>
+      </div>
+    </main>
+    {showClientForm && <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setShowClientForm(false); }}><form className="modal" onSubmit={addClient}><div className="modal-head"><div><span className="eyebrow">NEW WORKSPACE</span><h2>Add a client</h2></div><button type="button" className="icon-button" aria-label="Close dialog" onClick={() => setShowClientForm(false)}><X size={18}/></button></div><label>Client / business name<input autoFocus value={clientName} onChange={e => setClientName(e.target.value)} placeholder="e.g. Riverstone Supplies" required/></label><label>GSTIN-shaped demo identifier<input value={clientGstin} onChange={e => setClientGstin(e.target.value.toUpperCase())} maxLength={15} placeholder="15 characters" required/></label><p className="form-hint">Use fabricated identifiers only. This demo stores data in this browser.</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowClientForm(false)}>Cancel</button><button type="submit" className="primary-button">Create client</button></div></form></div>}
+    {notice && <div className="toast" role="status"><CheckCircle2 size={17}/>{notice}<button aria-label="Dismiss notification" onClick={() => setNotice("")}><X size={15}/></button></div>}
+  </div>;
+}
+
+function Overview({ clients, cases, results, onNavigate, onRun }: { clients: Client[]; cases: CaseItem[]; results: MatchResult[]; onNavigate: (p: Page) => void; onRun: () => void }) {
+  const exact = results.filter(r => r.category === "exact_match").length;
+  const attention = results.filter(r => r.category !== "exact_match").length;
+  return <div className="content-stack">
+    <div className="welcome-banner"><div><span className="banner-kicker">YOUR PRACTICE AT A GLANCE</span><h2>Good morning, Arjun <span>✦</span></h2><p>Here’s what’s happening across your client workspaces.</p><button className="banner-button" onClick={() => onNavigate("Reconciliation")}>Open reconciliation <ArrowRight size={15}/></button></div><div className="banner-art"><div className="art-orbit orbit-one"/><div className="art-orbit orbit-two"/><div className="art-center"><WalletCards size={34}/></div><div className="art-dot dot-one"/><div className="art-dot dot-two"/></div></div>
+    <div className="metric-grid"><Metric label="Total clients" value={String(clients.length).padStart(2,"0")} change="+2 this month" icon={<Building2/>} tone="blue"/><Metric label="Open exceptions" value={String(cases.filter(c=>c.status!=="Resolved").length).padStart(2,"0")} change="Needs attention" icon={<AlertCircle/>} tone="amber"/><Metric label="Invoices matched" value={String(exact).padStart(2,"0")} change="Current demo run" icon={<CheckCircle2/>} tone="green"/><Metric label="Items to review" value={String(attention).padStart(2,"0")} change="Across all categories" icon={<Clock3/>} tone="purple"/></div>
+    <div className="dashboard-grid"><section className="panel"><div className="panel-heading"><div><h3>Recent client activity</h3><p>Latest updates across your workspace</p></div><button className="text-button" onClick={() => onNavigate("Clients")}>View all <ArrowRight size={14}/></button></div><div className="activity-list">{clients.slice(0,4).map((c,i)=><div className="activity-row" key={c.id}><div className={"client-logo logo-"+i}>{c.name.split(" ").map(x=>x[0]).slice(0,2).join("")}</div><div className="activity-main"><strong>{c.name}</strong><span>{c.id} · {c.gstin}</span></div><StatusPill value={c.status}/><small>{c.lastActivity}</small></div>)}</div></section>
+    <section className="panel attention-panel"><div className="panel-heading"><div><h3>Needs your attention</h3><p>Items waiting for a decision</p></div><span className="count-badge">{cases.filter(c=>c.status!=="Resolved").length}</span></div>{cases.filter(c=>c.status!=="Resolved").slice(0,3).map(c=><div className="attention-row" key={c.id}><div className="attention-icon"><AlertCircle size={17}/></div><div><strong>{c.invoice}</strong><span>{c.client} · {c.issue}</span></div><b>{money(c.amount)}</b></div>)}<button className="panel-link" onClick={() => onNavigate("Exceptions")}>Review exception queue <ArrowRight size={15}/></button></section></div>
+    <section className="panel quick-panel"><div className="panel-heading"><div><h3>Quick actions</h3><p>Pick up where you left off</p></div></div><div className="quick-actions"><button onClick={() => onNavigate("Clients")}><span className="quick-icon qi-blue"><Plus/></span><span><strong>Add a client</strong><small>Create a new client workspace</small></span><ArrowRight/></button><button onClick={onRun}><span className="quick-icon qi-green"><RefreshCw/></span><span><strong>Run reconciliation</strong><small>Compare the current demo files</small></span><ArrowRight/></button><button onClick={() => onNavigate("Reports")}><span className="quick-icon qi-purple"><FileSpreadsheet/></span><span><strong>View reports</strong><small>Review and export workpapers</small></span><ArrowRight/></button></div></section>
+  </div>;
+}
+function Metric({label,value,change,icon,tone}:{label:string;value:string;change:string;icon:React.ReactNode;tone:string}) { return <div className="metric-card"><div className={"metric-icon "+tone}>{icon}</div><span>{label}</span><strong>{value}</strong><small>{change}</small></div>; }
+function StatusPill({value}:{value:string}) { return <span className={"status-pill "+value.toLowerCase().replace(" ","-")}>{value}</span>; }
+
+function Clients({clients,query,setQuery,status,setStatus,onAdd,onOpen}:{clients:Client[];query:string;setQuery:(s:string)=>void;status:string;setStatus:(s:string)=>void;onAdd:()=>void;onOpen:()=>void}) {
+  return <section className="panel table-panel"><div className="toolbar"><div className="search-box"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search client, GSTIN or ID..." aria-label="Search clients"/></div><label className="filter-select"><Filter size={15}/><select value={status} onChange={e=>setStatus(e.target.value)} aria-label="Filter by status"><option>All</option><option>Active</option><option>Review</option><option>Onboarding</option></select></label><button className="primary-button compact" onClick={onAdd}><Plus size={16}/> Add client</button></div><div className="table-scroll"><table><thead><tr><th>CLIENT</th><th>GST IDENTIFIER</th><th>STATUS</th><th>LAST ACTIVITY</th><th/></tr></thead><tbody>{clients.map((c,i)=><tr key={c.id}><td><div className="table-client"><div className={"client-logo logo-"+(i%4)}>{c.name.split(" ").map(x=>x[0]).slice(0,2).join("")}</div><div><strong>{c.name}</strong><small>{c.id}</small></div></div></td><td className="mono">{c.gstin}</td><td><StatusPill value={c.status}/></td><td>{c.lastActivity}</td><td><button className="row-action" onClick={onOpen}>Open <ArrowRight size={14}/></button></td></tr>)}</tbody></table>{clients.length===0&&<div className="empty-state"><Search size={24}/><strong>No clients found</strong><span>Try another search or status filter.</span></div>}</div><div className="table-foot">Showing {clients.length} client workspace{clients.length===1?"":"s"} <span>Demo records are saved in this browser.</span></div></section>;
+}
+function Reconciliation({results,gstrRows,purchaseRows,onExport,onImport,onRun,error}:{results:MatchResult[];gstrRows:number;purchaseRows:number;onExport:()=>void;onImport:(e:React.ChangeEvent<HTMLInputElement>,s:"gstr2b"|"purchase")=>void;onRun:()=>void;error:string}) {
+  const [filter,setFilter]=useState("All");
+  const [search,setSearch]=useState("");
+  const labels:Record<string,string>={exact_match:"Exact match",partial_match:"Partial match",missing_in_purchase:"Missing in purchase",missing_in_gstr2b:"Missing in GSTR-2B",duplicate_candidate:"Duplicate candidate"};
+  const shown=results.filter(r=>(filter==="All"||r.category===filter)&&((r.gstr2b?.invoiceNumber??r.purchase?.invoiceNumber??"").toLowerCase().includes(search.toLowerCase())||(r.gstr2b?.supplierGstin??r.purchase?.supplierGstin??"").toLowerCase().includes(search.toLowerCase())));
+  return <div className="content-stack"><div className="panel import-panel"><div className="panel-heading"><div><h3>Source files</h3><p>Upload supported CSV files, then review the validated preview.</p></div><span className="demo-tag">DEMO DATA</span></div><div className="upload-grid"><label className="upload-card"><span className="upload-icon"><FileSpreadsheet/></span><span><strong>GSTR-2B export</strong><small>{gstrRows} rows currently loaded</small></span><span className="upload-cta"><Upload size={15}/> Choose CSV<input type="file" accept=".csv,text/csv" onChange={e=>onImport(e,"gstr2b")}/></span></label><label className="upload-card"><span className="upload-icon purchase"><FileSpreadsheet/></span><span><strong>Purchase register</strong><small>{purchaseRows} rows currently loaded</small></span><span className="upload-cta"><Upload size={15}/> Choose CSV<input type="file" accept=".csv,text/csv" onChange={e=>onImport(e,"purchase")}/></span></label></div>{error&&<p className="inline-error"><AlertCircle size={15}/>{error}</p>}<div className="import-bottom"><span><ShieldCheck size={15}/> Files are parsed in this browser demo; no upload is sent to a server.</span><button className="primary-button" onClick={onRun}><RefreshCw size={16}/> Run reconciliation</button></div></div><div className="result-summary"><div><span>RESULTS PREVIEW</span><h2>{results.length} <small>invoice keys reviewed</small></h2></div><button className="secondary-button" onClick={onExport}><ArrowDownToLine size={16}/> Export workpaper</button></div><div className="metric-grid compact-metrics"><Metric label="Exact matches" value={String(results.filter(r=>r.category==="exact_match").length)} change="All compared fields align" icon={<Check/>} tone="green"/><Metric label="Partial matches" value={String(results.filter(r=>r.category==="partial_match").length)} change="Review differences" icon={<SlidersHorizontal/>} tone="amber"/><Metric label="Missing / duplicate" value={String(results.filter(r=>r.category!=="exact_match"&&r.category!=="partial_match").length)} change="Manual review required" icon={<AlertCircle/>} tone="purple"/></div><section className="panel table-panel"><div className="toolbar"><div className="search-box"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search invoice or GSTIN" aria-label="Search reconciliation results"/></div><label className="filter-select"><Filter size={15}/><select value={filter} onChange={e=>setFilter(e.target.value)} aria-label="Filter results"><option value="All">All results</option>{Object.entries(labels).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label></div><div className="table-scroll"><table><thead><tr><th>INVOICE</th><th>SUPPLIER GSTIN</th><th>GSTR-2B VALUE</th><th>PURCHASE VALUE</th><th>CLASSIFICATION</th></tr></thead><tbody>{shown.map(r=><tr key={r.id}><td><strong>{r.gstr2b?.invoiceNumber??r.purchase?.invoiceNumber}</strong><small className="cell-sub">{r.gstr2b?.invoiceDate??r.purchase?.invoiceDate}</small></td><td className="mono">{r.gstr2b?.supplierGstin??r.purchase?.supplierGstin}</td><td>{r.gstr2b?money(r.gstr2b.taxableValue):"—"}</td><td>{r.purchase?money(r.purchase.taxableValue):"—"}</td><td><span className={"result-pill "+r.category}>{labels[r.category]}</span><small className="cell-sub">{r.explanation}</small></td></tr>)}</tbody></table>{shown.length===0&&<div className="empty-state">No results match this filter.</div>}</div><div className="table-foot">Ruleset demo-v0.1 · Numeric tolerance ₹0.01 <span>Results are workpaper classifications, not tax conclusions.</span></div></section></div>;
+}
+function Exceptions({cases,setCases}:{cases:CaseItem[];setCases:React.Dispatch<React.SetStateAction<CaseItem[]>>}) {
+  const [filter,setFilter]=useState("All");
+  const [search,setSearch]=useState("");
+  const visible=cases.filter(c=>(filter==="All"||c.status===filter)&&(c.client+" "+c.invoice+" "+c.issue).toLowerCase().includes(search.toLowerCase()));
+  function cycle(id:string){setCases(prev=>prev.map(c=>c.id===id?{...c,status:c.status==="Open"?"In review":c.status==="In review"?"Resolved":"Open"}:c));}
+  return <section className="panel table-panel"><div className="toolbar"><div className="search-box"><Search size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search exceptions" aria-label="Search exceptions"/></div><label className="filter-select"><Filter size={15}/><select value={filter} onChange={e=>setFilter(e.target.value)} aria-label="Filter exceptions"><option>All</option><option>Open</option><option>In review</option><option>Resolved</option></select></label></div><div className="exception-list">{visible.map(c=><div className="exception-item" key={c.id}><div className="exception-alert"><AlertCircle size={18}/></div><div className="exception-info"><div><strong>{c.invoice}</strong><span className="muted-id">{c.id}</span></div><p>{c.client} · {c.issue}</p><small>Assigned to {c.owner}</small></div><div className="exception-value"><strong>{money(c.amount)}</strong><StatusPill value={c.status}/></div><button className="secondary-button small-button" onClick={()=>cycle(c.id)}>{c.status==="Open"?"Start review":c.status==="In review"?"Resolve":"Reopen"}</button></div>)}</div><div className="table-foot">Status changes are stored locally in this browser demo. <span>{cases.filter(c=>c.status==="Resolved").length} resolved</span></div></section>;
+}
+function Reports({results,cases,onExport}:{results:MatchResult[];cases:CaseItem[];onExport:()=>void}) {
+  const total=results.length||1; const exact=results.filter(r=>r.category==="exact_match").length; const partial=results.filter(r=>r.category==="partial_match").length; const missing=total-exact-partial;
+  return <div className="content-stack"><section className="panel report-hero"><div><span className="eyebrow">PERIOD SUMMARY · NOVEMBER 2026</span><h2>Reconciliation workpaper</h2><p>Demo run · ruleset demo-v0.1 · generated locally</p></div><button className="primary-button" onClick={onExport}><ArrowDownToLine size={16}/> Export CSV</button></section><div className="report-grid"><div className="panel report-card"><span>INVOICE KEYS</span><strong>{results.length}</strong><small>Compared across both source files</small></div><div className="panel report-card"><span>EXACT MATCHES</span><strong>{exact}</strong><small>{Math.round(exact/total*100)}% of current preview</small></div><div className="panel report-card"><span>NEEDS REVIEW</span><strong>{partial+missing}</strong><small>Includes one-sided and partial records</small></div></div><section className="panel"><div className="panel-heading"><div><h3>Classification breakdown</h3><p>Current preview results</p></div></div><div className="bar-list">{[["Exact matches",exact,"bar-green"],["Partial matches",partial,"bar-amber"],["Missing / duplicate",missing,"bar-purple"]].map(([label,value,cls])=><div className="bar-row" key={String(label)}><div><span>{label}</span><strong>{value}</strong></div><div className="bar-track"><i className={String(cls)} style={{width:(Number(value)/total*100)+"%"}}/></div></div>)}</div></section><section className="panel report-footnote"><ShieldCheck size={19}/><div><strong>Review before relying on this workpaper</strong><p>These classifications compare imported fields only. They do not establish ITC eligibility, tax compliance or filing readiness. A qualified professional must validate rules and source data.</p></div></section><section className="panel panel-heading-inline"><div><h3>Exception workflow</h3><p>{cases.filter(c=>c.status==="Resolved").length} resolved · {cases.filter(c=>c.status!=="Resolved").length} open or in review</p></div></section></div>;
+}
+function Team() { return <div className="content-stack"><section className="panel"><div className="panel-heading"><div><h3>Practice team</h3><p>Sample roles for the demonstration workspace</p></div><span className="demo-tag">DEMO</span></div><div className="team-list">{[["AD","Arjun Das","arjun@example.test","Owner","blue"],["AD","Ananya Das","ananya@example.test","Reviewer","green"],["RS","Rahul Sen","rahul@example.test","Preparer","purple"],["MK","Mira Kapoor","mira@example.test","Viewer","amber"]].map(m=><div className="team-row" key={m[2]}><div className={"profile-avatar "+m[4]}>{m[0]}</div><div><strong>{m[1]}</strong><span>{m[2]}</span></div><StatusPill value={m[3]}/><span className="member-state"><i/> Active</span></div>)}</div></section><section className="panel info-panel"><ShieldCheck size={20}/><div><strong>Role-based access is a planned server control</strong><p>This screen demonstrates role labels only. It does not authenticate users or enforce permissions. Server-side identity and authorization must be implemented before real data is used.</p></div></section></div>; }
+function SettingsPage() { const [compact,setCompact]=useState(false); return <div className="content-stack"><section className="panel settings-section"><div className="panel-heading"><div><h3>Workspace preferences</h3><p>Local display preferences for this browser</p></div></div><div className="setting-row"><div><strong>Practice name</strong><span>Alpine & Partners</span></div><span className="readonly-tag">Demo setting</span></div><div className="setting-row"><div><strong>Default financial year</strong><span>2026–27</span></div><span className="readonly-tag">Demo setting</span></div><div className="setting-row"><div><strong>Compact tables</strong><span>Reduce row spacing in data tables</span></div><button className={"toggle "+(compact?"on":"")} role="switch" aria-checked={compact} onClick={()=>setCompact(v=>!v)}><i/></button></div></section><section className="panel info-panel"><ShieldCheck size={20}/><div><strong>Security and privacy controls</strong><p>Authentication, tenant isolation, server-side roles, encryption, retention and audit storage are backend release requirements. This browser demo does not provide those protections.</p></div></section></div>; }
