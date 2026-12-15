@@ -89,4 +89,6 @@ jobs:
             if curl -fsS http://127.0.0.1:8000/api/v1/health; then break; fi
             sleep 1
           done
+          preview_status="$(curl -sS -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:8000/api/v1/reconciliation/preview -H "Content-Type: application/json" -d '{"gstr2b":[],"purchase":[]}')"
+          test "$preview_status" = "404"
           docker rm -f finance-helper-api
