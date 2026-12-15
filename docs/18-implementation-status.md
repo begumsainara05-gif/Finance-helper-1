@@ -12,10 +12,10 @@
 - PostgreSQL row-level security policies on organization-owned data tables.
 - Tracked migration runner at `scripts/migrate.sh`, with `public.schema_migrations` version tracking.
 - Structured import validation, SHA-256 payload fingerprinting, organization-scoped idempotency and changed-payload replay conflict detection.
-- Deterministic reconciliation with persisted run metadata, result explanations, exception creation and audit records.
+- Deterministic reconciliation with persisted run metadata, result explanations, exception creation, active-member assignment, status updates and audit records.
 - Formula-safe authenticated CSV export generated from persisted results.
 - Team role/status changes with role hierarchy, self-change restrictions and last-active-owner protection.
-- CI includes web typecheck/tests/build, Python dependency audit/API tests and PostgreSQL 16 cross-tenant RLS read/write integration tests.
+- CI includes web typecheck/tests/build, Python dependency audit/API tests, PostgreSQL 16 cross-tenant RLS read/write integration tests, tracked migration application/idempotent rerun, production container builds and container health/SPA-route smoke tests.
 - Product, architecture, data, reconciliation, API, security, threat model, operations, QA, user, release and counsel-review legal template documents.
 
 ## Latest verified automated run
