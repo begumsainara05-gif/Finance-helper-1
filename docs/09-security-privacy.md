@@ -1,22 +1,27 @@
 # Security and privacy requirements
 
 ## Implemented controls
-- Browser OIDC Authorization Code + PKCE (S256); state and nonce checks; ID-token signature, issuer, audience and time validation.
-- API bearer-token signature verification against configured OIDC JWKS, issuer and audience.
+- Google Identity Services sign-in requests an authentication-only Google ID token; the browser does not request Gmail, Drive, Calendar or other Google API scopes.
+- The API verifies the Google ID-token RS256 signature against Google's published JWKS, exact issuer and configured OAuth client audience, token time claims, subject and `email_verified=true`.
+- Google ID tokens are held in browser memory only; the app does not persist them in localStorage or sessionStorage. Refreshing the page requires sign-in again.
 - Active membership checks and server-side role authorization for workspace routes.
 - Organization context is derived from verified membership and set transaction-locally; tenant RLS policies apply to organization-owned tables.
 - Import payload validation, request fingerprinting and organization-scoped idempotency.
 - Audited client, import, reconciliation, exception, team and export mutations.
 - CSV export escapes spreadsheet formula-like values.
-- CI runs PostgreSQL cross-tenant read/write isolation tests.
+- CI runs PostgreSQL cross-tenant read/write isolation tests and synthetic Google-token validation tests.
 
 ## Important limitations
-The OIDC client and production API have not been configured against a live identity provider. PostgreSQL RLS is tested in disposable CI, not in a production deployment with the intended runtime role. The runtime role must be a non-owner without superuser or BYPASSRLS privileges; the migration identity must be separate. The custom tenant setting is an application context guard and must not be treated as protection against arbitrary SQL execution by a compromised runtime identity.
+The Google OAuth web client and production API have not been configured against a live Google project or tested with a real provider. The API audience must exactly match the browser's Google Web OAuth client ID. The client ID is public; no client secret belongs in browser code or `VITE_*` variables. The current app uses the short-lived Google ID token as an identity assertion for Finance Helper API requests, not as authorization to Google APIs. Users must sign in again after refresh or expiry; no refresh token is requested or stored.
+
+PostgreSQL RLS is tested in disposable CI, not in a production deployment with the intended runtime role. The runtime role must be a non-owner without superuser or BYPASSRLS privileges; the migration identity must be separate. The custom tenant setting is an application context guard and must not be treated as protection against arbitrary SQL execution by a compromised runtime identity.
 
 CSV files are parsed in the browser and normalized rows are sent to the API. The raw file is not uploaded. There is no private object storage, quarantine, malware scanner or secure file-retention lifecycle.
 
 ## Required before real data
-- Verify live OIDC discovery, redirect URIs, browser CORS, audience, logout/revocation behavior and access-token claims.
+- Have the responsible adult account owner configure a Google OAuth client of type Web application and exact authorized JavaScript origins; verify consent-screen status and provider-backed sign-in on the deployed HTTPS origin.
+- Set the exact same Google Web client ID in browser `VITE_GOOGLE_CLIENT_ID` and API `OIDC_AUDIENCE`; keep `OIDC_ISSUER=https://accounts.google.com` and `OIDC_JWKS_URL=https://www.googleapis.com/oauth2/v3/certs`.
+- Verify token audience rejection, expiry handling, verified-email behavior, account access policy and sign-out/session expiry in staging.
 - Provision production PostgreSQL with separate migration/runtime identities, least-privilege grants, TLS and reviewed RLS policies.
 - Run provider-backed cross-tenant negative tests using the exact production runtime role and real connection pool behavior.
 - Implement file quarantine, private encrypted object storage, malware scanning, size/type limits and deletion/retention controls before accepting raw files.
