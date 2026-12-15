@@ -4,11 +4,11 @@
 
 Finance Helper is a responsive workspace for managing client records, importing supported GSTR-2B and purchase-register CSV data, running deterministic reconciliation, reviewing exceptions and exporting traceable workpapers.
 
-> **Current release state: development / synthetic-data only.** The authenticated workspace workflow and PostgreSQL schema are implemented and covered by automated tests. No live identity provider, production database, secure raw-file storage/scanning or production deployment has been accepted. Do not enter real taxpayer or client information.
+> **Current release state: development / synthetic-data only.** Google Identity Services sign-in and API ID-token verification are implemented in code, but no live Google OAuth client has been configured or provider-tested. Production database, secure raw-file storage/scanning and production deployment are not accepted. Do not enter real taxpayer or client information.
 
 ## Repository structure
 - `apps/web` — React + TypeScript responsive website.
-- `apps/api` — FastAPI API, OIDC/JWKS verification, workspace authorization and deterministic reconciliation.
+- `apps/api` — FastAPI API, Google ID-token/JWKS verification, workspace authorization and deterministic reconciliation.
 - `database/migrations` — versioned PostgreSQL schema and tenant RLS policies.
 - `scripts/migrate.sh` — ordered SQL migration runner with applied-version tracking.
 - `Dockerfile.api`, `Dockerfile.web`, `nginx.conf` — production container definitions and SPA routing/security headers.
@@ -16,7 +16,7 @@ Finance Helper is a responsive workspace for managing client records, importing 
 - `samples` — fabricated CSV fixtures only.
 
 ## v0.1 workflow
-1. Sign in through an OIDC provider using Authorization Code + PKCE.
+1. Sign in with Google Identity Services using a Google ID token. The app requests basic identity/profile/email only; it does not request Gmail, Drive or Calendar access.
 2. Create a practice workspace or select an active membership.
 3. Create and select a client.
 4. Import supported GSTR-2B and purchase-register CSVs. The browser validates files and sends normalized structured rows; raw files are not uploaded.
@@ -31,10 +31,10 @@ Included: client workspaces, supported CSV intake, deterministic reconciliation,
 Excluded: GST filing, ITC eligibility decisions, AI agents, banking integrations, payment execution/holds, supplier messaging, ERP connectors and autonomous tax decisions.
 
 ## Development
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/README.md](docs/README.md). Run web/API tests and apply migrations only to an isolated development database. Deployment variables and migration instructions are in [docs/OPERATIONS.md](docs/OPERATIONS.md).
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/README.md](docs/README.md). Run web/API tests and apply migrations only to an isolated development database. Google Identity and deployment variables are documented in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
 ## Current boundaries and release blockers
-- OIDC flow and API JWT verification are implemented, but no real identity-provider tenant/client has been configured or tested.
+- Google Identity Services browser integration and API verification of Google ID-token signature, issuer, audience, expiry and verified-email claim are implemented, but no live Google OAuth client has been configured or tested.
 - PostgreSQL migrations and tenant RLS policies exist; CI tests cross-tenant read/write denial. A production runtime role, grants, connection configuration and independent RLS review remain unverified.
 - Structured invoice rows are persisted. Raw-file quarantine, private object storage, malware scanning and upload-size controls are not implemented.
 - Team member role changes exist; invitation, acceptance and email delivery do not.
