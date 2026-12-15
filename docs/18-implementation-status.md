@@ -1,19 +1,25 @@
-# Implementation status — initial clean rebuild
+# Implementation status — clean rebuild
 
-## Implemented in repository
-- Responsive React/TypeScript application with seven working navigation sections.
-- Local synthetic client creation, search and status filtering.
-- Local synthetic exception status workflow.
-- Browser-side CSV parsing/validation for a documented basic schema.
-- Deterministic matching preview with exact, partial, one-sided and duplicate-candidate classifications.
+## Implemented
+- Responsive React/TypeScript application with seven navigation sections.
+- Client creation, browser-local persistence, search and status filtering.
+- Exception status workflow with browser-local persistence.
+- Tax-period selector covering April 2025 through March 2027.
+- Supported basic CSV import and validation; source files are read in the browser.
+- Deterministic preview with exact, partial, missing and duplicate-candidate categories.
 - Workpaper CSV export.
-- FastAPI health and stateless preview endpoints.
-- Initial PostgreSQL relational schema and fail-closed tenant RLS policy definitions.
-- Automated web typecheck, unit tests, production build and API tests in GitHub Actions.
+- FastAPI health and stateless preview endpoints with bounded Pydantic request models and unknown-field rejection.
+- Initial PostgreSQL schema with tenant RLS policies (not yet wired to runtime persistence).
 - Product, architecture, data, reconciliation, API, security, threat model, operations, QA, user and release documentation.
+- CI: web typecheck, 8 frontend unit/interaction tests, production build, and 3 API tests.
 
-## Explicitly not implemented
-Production OIDC, authenticated organization/client CRUD APIs, persistent repository layer, import commit pipeline, object storage/quarantine, malware scanning, background queue/workers, immutable persisted runs, persisted comments/assignments/audit, export authorization, backup/restore, monitoring/alerting, deployment configuration, CA validation, legal review and physical-device accessibility verification.
+## Latest verified automated run
+- Workflow run: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49532596896
+- Commit tested: `92a350d1f7dce9986be24031886a2e376bcd64ea`
+- Result: success for the configured web and API jobs.
 
-## Current verification
-The CI run at the initial green baseline is linked from the repository Actions tab. It proves only the web typecheck/unit/build and API test jobs. It does not prove production security or operational readiness.
+## Not implemented / not verified
+Production OIDC, authenticated organization/client CRUD, persistent repository layer, import commit pipeline, private object storage/quarantine, malware scanning, background workers, persisted reconciliation runs/results, persisted comments/assignments/audit, export authorization, backup/restore, monitoring/alerting, deployment configuration, independent CA rules validation, legal/privacy review and physical-device accessibility verification.
+
+## Data boundary
+The web demo stores sample clients and exception statuses in localStorage. The API is stateless. Do not enter real taxpayer, client, bank, payroll or confidential financial data. CI success is not production approval.
