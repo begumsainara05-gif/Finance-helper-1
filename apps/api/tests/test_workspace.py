@@ -61,6 +61,55 @@ def test_viewer_cannot_create_clients(workspace):
     response = client.post("/api/v1/clients", headers={"X-Organization-ID": str(org_id)}, json={"display_name": "Blocked Client"})
     assert response.status_code == 403
 
+
+def _invoice(invoice_id, invoice_number, source_value=100.0):
+    return {"id": invoice_id, "supplier_gstin": "18ABCDE1234F1Z5", "invoice_number": invoice_number, "invoice_date": "2026-11-15", "taxable_value": source_value, "tax_amount": 18.0}
+
+def test_imports_are_idempotent_and_runs_persist_exceptions(workspace):
+    client, org_id, engine = workspace
+    headers = {"X-Organization-ID": str(org_id)}
+    created = client.post("/api/v1/clients", headers=headers, json={"display_name": "Synthetic Reconcile"})
+    assert created.status_code == 201
+    client_id = created.json()["id"]
+    gstr_payload = {"tax_period": "2026-11", "source_kind": "gstr2b", "idempotency_key": "synthetic-gstr-0001", "rows": [_invoice("g1", "INV-1"), _invoice("g2", "INV-2")]}
+    purchase_payload = {"tax_period": "2026-11", "source_kind": "purchase_register", "idempotency_key": "synthetic-purchase-0001", "rows": [_invoice("p1", "INV-1"), _invoice("p2", "INV-3")]}
+    first = client.post(f"/api/v1/clients/{client_id}/imports", headers=headers, json=gstr_payload)
+    replay = client.post(f"/api/v1/clients/{client_id}/imports", headers=headers, json=gstr_payload)
+    second = client.post(f"/api/v1/clients/{client_id}/imports", headers=headers, json=purchase_payload)
+    assert first.status_code == 201 and first.json()["replayed"] is False
+    assert replay.status_code == 201 and replay.json()["replayed"] is True
+    assert first.json()["id"] == replay.json()["id"]
+    assert second.status_code == 201
+    run = client.post(f"/api/v1/clients/{client_id}/reconciliation-runs", headers=headers, json={"tax_period": "2026-11"})
+    assert run.status_code == 201
+    assert run.json()["result_count"] == 3
+    assert run.json()["exception_count"] == 2
+    exceptions = client.get("/api/v1/exceptions", headers=headers)
+    assert exceptions.status_code == 200
+    assert len(exceptions.json()) == 2
+    exception_id = exceptions.json()[0]["id"]
+    updated = client.patch(f"/api/v1/exceptions/{exception_id}", headers=headers, json={"status": "in_review"})
+    assert updated.status_code == 200
+    assert updated.json()["status"] == "in_review"
+    runs = client.get(f"/api/v1/clients/{client_id}/reconciliation-runs?tax_period=2026-11", headers=headers)
+    assert runs.status_code == 200 and len(runs.json()) == 1
+
+def test_import_rejects_idempotency_key_reuse_for_other_payload(workspace):
+    client, org_id, _ = workspace
+    headers = {"X-Organization-ID": str(org_id)}
+    created = client.post("/api/v1/clients", headers=headers, json={"display_name": "Synthetic Idempotency"})
+    client_id = created.json()["id"]
+    payload = {"tax_period": "2026-11", "source_kind": "gstr2b", "idempotency_key": "synthetic-key-0001", "rows": [_invoice("g1", "INV-1")]}
+    assert client.post(f"/api/v1/clients/{client_id}/imports", headers=headers, json=payload).status_code == 201
+    changed = {**payload, "source_kind": "purchase_register"}
+    assert client.post(f"/api/v1/clients/{client_id}/imports", headers=headers, json=changed).status_code == 409
+
+def test_import_and_run_cannot_access_another_tenant_client(workspace):
+    client, _, _ = workspace
+    response = client.post(f"/api/v1/clients/{uuid.uuid4()}/imports", headers={"X-Organization-ID": str(uuid.uuid4())}, json={})
+    assert response.status_code == 403
+
+
 def test_invalid_organization_header_is_rejected(workspace):
     client, _, _ = workspace
     response = client.get("/api/v1/clients", headers={"X-Organization-ID": "not-a-uuid"})
