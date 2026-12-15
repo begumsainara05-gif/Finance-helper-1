@@ -1,28 +1,29 @@
 # Implementation status — clean rebuild
 
-## Implemented
-- Responsive React/TypeScript application with seven navigation sections.
-- Client creation, browser-local persistence, search/status filtering and selected-client reconciliation view.
-- Exception status workflow with browser-local persistence.
-- Tax-period selector covering April 2025 through March 2027, with separate browser-local workspaces per period and dynamic report headings.
+## Implemented in repository
+- Responsive React/TypeScript application with seven navigation sections and synthetic demo fixtures.
+- Client creation, browser-local demo persistence, search/status filtering and selected-client reconciliation view.
 - CSV parser with quoted fields, escaped quotes, embedded newlines, header/row-width checks, GSTIN-shaped identifier checks, ISO-date checks and non-negative numeric validation.
 - Deterministic preview with exact, partial, missing and duplicate-candidate classifications.
-- Optional frontend-to-FastAPI preview connection with visible local fallback.
 - FastAPI health and stateless preview endpoints with bounded strict request validation.
-- SQLAlchemy models for organizations, users, memberships, clients, runs, match results, exception cases and audit events.
-- OIDC JWT/JWKS verification code and active-membership/role-checked client list/create/status API.
-- Transaction-local PostgreSQL tenant context on membership-checked workspace routes; client mutations write audit events.
-- Initial PostgreSQL schema with RLS policy definitions.
+- SQLAlchemy models for organizations, users, memberships, clients, import jobs, source records, reconciliation runs, match results, exception cases and audit events.
+- OIDC JWT/JWKS verification code and active-membership/role-checked workspace discovery and client APIs.
+- Transaction-local PostgreSQL tenant context on membership-checked workspace routes.
+- Structured JSON import persistence with request fingerprinting, organization-scoped idempotency and replay conflict detection.
+- Deterministic persisted reconciliation runs, result explanations, exception creation/status/assignment, authenticated CSV exports and audit events.
+- Team membership listing and role/status changes with role hierarchy checks and audit events.
+- PostgreSQL initial schema/RLS policy definitions and follow-up import fingerprint migration.
 - Product, architecture, data, reconciliation, API, security, threat model, operations, QA, user, release and counsel-review legal templates.
-- CI: npm audit (moderate+), web typecheck, 14 frontend unit/interaction tests, production build and 9 API tests.
+- CI runs web typecheck/tests/build plus API dependency audit and API tests.
 
 ## Latest verified automated run
-- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49535852524
-- Commit tested: `88e76e0ca97202a88b835b23dad9d19be1ab9635`
-- Result: success for web typecheck/tests/build and API tests. Python dependency audit is being added separately.
+- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49539269330
+- Commit tested: `0a21594d0a11beeb78fa32dc204914fc29e9fe70`
+- Result: success for web typecheck/tests/build and API tests.
+- Subsequent team-management commits are being verified by CI; do not treat them as passed until the latest main-head run is green.
 
 ## Not implemented / not verified
-OIDC provider configuration and browser login; user/workspace provisioning and invitations; frontend persistence through authenticated client APIs; persistent imports/source records/runs/results/exceptions/comments/assignments; export authorization; production PostgreSQL/RLS integration verification; migration orchestration; private object storage/quarantine/scanning; background workers; backup/restore; monitoring/alerting; deployment; independent CA rules validation; legal/privacy approval and physical-device accessibility verification.
+Browser OIDC login/session and authenticated frontend integration; workspace provisioning/invitations; secure raw-file upload, quarantine, private object storage and malware scanning; exception comments/history; production migration automation; production PostgreSQL/RLS integration and cross-tenant negative verification; worker queue; export retention policy; backups/restore; monitoring/alerting; deployment; independent CA rules validation; legal/privacy approval; physical Android, responsive and assistive-technology verification.
 
 ## Data boundary
-The current browser UI still uses localStorage for demo clients, exceptions and period workspaces. The API preview is stateless. Workspace client APIs require configured OIDC and a database. Do not enter real taxpayer, client, bank, payroll or confidential financial data. CI success is not production approval.
+The visible browser application still uses localStorage for demo clients, exceptions and period workspaces. New backend persistence APIs are not yet wired into the frontend. The API requires configured OIDC and a database for workspace operations. Never enter real taxpayer, client, bank, payroll or confidential financial data. CI success is not production approval.
