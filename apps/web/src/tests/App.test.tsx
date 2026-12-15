@@ -33,7 +33,7 @@ describe("Finance Helper workspace", () => {
 
   it("changes an exception from open to in review", () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Exceptions" }));
+    fireEvent.click(screen.getByRole("button", { name: /Exceptions/ }));
     fireEvent.click(screen.getAllByRole("button", { name: "Start review" })[0]);
     expect(screen.getByText("In review")).toBeInTheDocument();
   });
