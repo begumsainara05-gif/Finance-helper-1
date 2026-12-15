@@ -250,10 +250,10 @@ def list_runs(client_id:UUID,tax_period:str|None=None,context:WorkspaceContext=D
 
 @router.get("/exceptions")
 def list_exceptions(status:Literal["open","in_review","resolved"]|None=None,context:WorkspaceContext=Depends(get_workspace_context),db:Session=Depends(get_db)):
-    query=select(ExceptionCase,MatchResult,ReconciliationRun,Client).join(MatchResult,MatchResult.id==ExceptionCase.match_result_id).join(ReconciliationRun,ReconciliationRun.id==ExceptionCase.run_id).join(Client,Client.id==ReconciliationRun.client_id).where(ExceptionCase.organization_id==context.organization_id)
+    query=select(ExceptionCase,MatchResult,ReconciliationRun,Client,User.email).join(MatchResult,MatchResult.id==ExceptionCase.match_result_id).join(ReconciliationRun,ReconciliationRun.id==ExceptionCase.run_id).join(Client,Client.id==ReconciliationRun.client_id).outerjoin(User,User.id==ExceptionCase.assigned_user_id).where(ExceptionCase.organization_id==context.organization_id)
     if status: query=query.where(ExceptionCase.status==status)
     rows=db.execute(query.order_by(ExceptionCase.created_at.desc()).limit(250)).all()
-    return [{"id":str(case.id),"client_id":str(client.id),"client_name":client.display_name,"run_id":str(run.id),"period":run.tax_period,"category":match.category,"explanation":match.explanation,"status":case.status,"assigned_user_id":str(case.assigned_user_id) if case.assigned_user_id else None,"created_at":case.created_at.isoformat()} for case,match,run,client in rows]
+    return [{"id":str(case.id),"client_id":str(client.id),"client_name":client.display_name,"run_id":str(run.id),"period":run.tax_period,"category":match.category,"explanation":match.explanation,"status":case.status,"assigned_user_id":str(case.assigned_user_id) if case.assigned_user_id else None,"assigned_user_email":assignee_email,"created_at":case.created_at.isoformat()} for case,match,run,client,assignee_email in rows]
 
 @router.patch("/exceptions/{exception_id}")
 def update_exception(exception_id:UUID,payload:ExceptionUpdate,context:WorkspaceContext=Depends(require_roles("owner","admin","reviewer","preparer")),db:Session=Depends(get_db)):
@@ -303,7 +303,7 @@ def export_run_csv(run_id:UUID,context:WorkspaceContext=Depends(get_workspace_co
 
 
 @router.get("/team")
-def list_team(context:WorkspaceContext=Depends(require_roles("owner","admin","reviewer")),db:Session=Depends(get_db)):
+def list_team(context:WorkspaceContext=Depends(require_roles("owner","admin","reviewer","preparer")),db:Session=Depends(get_db)):
     rows=db.execute(select(User,Membership).join(Membership,Membership.user_id==User.id).where(Membership.organization_id==context.organization_id).order_by(User.email,User.id)).all()
     return [{"user_id":str(user.id),"email":user.email,"role":membership.role,"status":membership.status,"is_current_user":user.id==context.user_id} for user,membership in rows]
 

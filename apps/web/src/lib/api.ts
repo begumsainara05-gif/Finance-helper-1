@@ -25,7 +25,7 @@ export type ApiRun = { id:string; tax_period:string; status:string; rules_versio
 export type ApiException = {
   id: string; client_id: string; client_name: string; run_id: string; period: string;
   category: string; explanation: ApiMatch; status: "open" | "in_review" | "resolved";
-  assigned_user_id: string | null; created_at: string;
+  assigned_user_id: string | null; assigned_user_email: string | null; created_at: string;
 };
 export type TeamMember = { user_id: string; email: string | null; role: Workspace["role"]; status: "active" | "suspended" | "revoked"; is_current_user: boolean };
 let activeWorkspaceId: string | null = null;
@@ -108,8 +108,10 @@ export async function listExceptions(): Promise<ApiException[]> {
   return request<ApiException[]>("/exceptions");
 }
 
-export async function updateException(id: string, status: ApiException["status"]): Promise<void> {
-  await request("/exceptions/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify({ status }) });
+export async function updateException(id: string, status: ApiException["status"], assignedUserId?: string | null): Promise<void> {
+  const body: { status: ApiException["status"]; assigned_user_id?: string | null } = { status };
+  if (assignedUserId !== undefined) body.assigned_user_id = assignedUserId;
+  await request("/exceptions/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(body) });
 }
 
 export async function listTeam(): Promise<TeamMember[]> {
