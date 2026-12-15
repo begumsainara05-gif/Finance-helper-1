@@ -33,6 +33,7 @@ const nav: { label: Page; icon: typeof LayoutDashboard; section: string }[] = [
 ];
 const money = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(n);
 const monthLabel = (m: string) => new Date(m + "-01T00:00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+const currentLocalPeriod = (() => { const now = new Date(); return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0"); })();
 
 export default function App() {
   const [authState, setAuthState] = useState<"checking" | "demo" | "signed-out" | "signed-in">("checking");
@@ -58,6 +59,8 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [periodWorkspaces, setPeriodWorkspaces] = useState<Record<string, PeriodWorkspace>>(() => readStore("periodWorkspaces", { "2026-11": { gstrRows: demoGstr2b, purchaseRows: demoPurchase, results: reconcile(demoGstr2b, demoPurchase) } }));
   const [importError, setImportError] = useState("");
+
+  useEffect(() => { if (authState === "signed-in") setPeriod(currentLocalPeriod); }, [authState]);
 
   useEffect(() => {
     if (!getOidcConfig()) { setAuthState("demo"); return; }
@@ -255,7 +258,7 @@ export default function App() {
     <main className="main-area">
       <header className="topbar"><button className="icon-button mobile-menu" aria-label="Open menu" onClick={() => setMobileOpen(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <strong>{page}</strong></div><div className="top-actions"><span className="environment-pill"><i/> {authState === "demo" ? "Demo workspace" : workspaces.find(x => x.id === workspaceId)?.name ?? "Workspace"}</span>{authState === "signed-in" && workspaces.length > 1 && <select className="workspace-picker" aria-label="Choose workspace" value={workspaceId} onChange={e => setWorkspaceId(e.target.value)}>{workspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>}{authState === "signed-in" && <button className="secondary-button small-button" onClick={signOut}>Sign out</button>}<button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNotice("You are all caught up.")}><Bell size={18}/><b/></button><div className="top-avatar">{authState === "demo" ? "AD" : "FH"}</div></div></header>
       <div className="page-wrap">
-        <div className="page-heading"><div><div className="eyebrow">{todayLabel} <span>•</span> FINANCIAL YEAR {financialYear}</div><h1>{title}</h1><p>{description[page]}</p></div><div className="heading-actions"><label className="period-select"><CalendarDays size={16}/><select aria-label="Tax period" value={period} onChange={e => setPeriod(e.target.value)}>{Array.from({length: 24}, (_,i) => { const d = new Date(2025, 3 + i, 1); const v = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); return <option key={v} value={v}>{monthLabel(v)}</option>; })}</select><ChevronDown size={14}/></label>{page === "Clients" && <button className="primary-button" onClick={() => setShowClientForm(true)}><Plus size={17}/> Add client</button>}{page === "Reconciliation" && <button className="primary-button" onClick={runReconciliation}><RefreshCw size={16}/> {authState === "signed-in" ? "Run reconciliation" : "Run preview"}</button>}</div></div>
+        <div className="page-heading"><div><div className="eyebrow">{todayLabel} <span>•</span> FINANCIAL YEAR {financialYear}</div><h1>{title}</h1><p>{description[page]}</p></div><div className="heading-actions"><label className="period-select"><CalendarDays size={16}/><select aria-label="Tax period" value={period} onChange={e => setPeriod(e.target.value)}>{Array.from({length: 24}, (_,i) => { const startYear = (today.getMonth() >= 3 ? today.getFullYear() : today.getFullYear() - 1) - 1; const d = new Date(startYear, 3 + i, 1); const v = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); return <option key={v} value={v}>{monthLabel(v)}</option>; })}</select><ChevronDown size={14}/></label>{page === "Clients" && <button className="primary-button" onClick={() => setShowClientForm(true)}><Plus size={17}/> Add client</button>}{page === "Reconciliation" && <button className="primary-button" onClick={runReconciliation}><RefreshCw size={16}/> {authState === "signed-in" ? "Run reconciliation" : "Run preview"}</button>}</div></div>
 
         {page === "Overview" && <Overview clients={clients} cases={cases} results={visibleResults} serverMode={authState === "signed-in"} onNavigate={changePage} onRun={() => { if (authState === "signed-in" && !selectedClient) changePage("Clients"); else runReconciliation(); }}/>}
         {page === "Clients" && <Clients clients={filteredClients} query={query} setQuery={setQuery} status={statusFilter} setStatus={setStatusFilter} serverMode={authState === "signed-in"} onAdd={() => setShowClientForm(true)} onOpen={client => { setSelectedClient(client); setLatestRun(null); setPage("Reconciliation"); setMobileOpen(false); }}/>}
