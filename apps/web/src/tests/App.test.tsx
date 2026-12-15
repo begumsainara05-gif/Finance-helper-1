@@ -58,4 +58,13 @@ describe("Finance Helper workspace", () => {
     expect(screen.getByText("PERIOD SUMMARY · OCTOBER 2026")).toBeInTheDocument();
   });
 
+  it("opens a client-scoped reconciliation view", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Clients" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Open" })[0]);
+    expect(screen.getByText("Source files · November 2026 · Northstar Traders")).toBeInTheDocument();
+    expect(screen.getByText("INV-1042")).toBeInTheDocument();
+    expect(screen.queryByText("B-778")).not.toBeInTheDocument();
+  });
+
 });
