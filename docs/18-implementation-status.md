@@ -15,13 +15,13 @@
 - Deterministic reconciliation with persisted run metadata, result explanations, exception creation, active-member assignment, status updates and audit records.
 - Formula-safe authenticated CSV export generated from persisted results.
 - Team role/status changes with role hierarchy, self-change restrictions and last-active-owner protection.
-- CI includes web typecheck/tests/build, Python dependency audit/API tests, PostgreSQL 16 cross-tenant RLS read/write integration tests, tracked migration application/idempotent rerun, production container builds and container health/SPA-route smoke tests.
+- CI includes web typecheck/tests/build, Python dependency audit/API tests, PostgreSQL 16 cross-tenant RLS read/write integration tests, tracked migration application/idempotent rerun, production container builds and container health/SPA-route smoke tests. API tests also cover viewer denial for team/exception mutation and CSV formula-injection neutralization.
 - Product, architecture, data, reconciliation, API, security, threat model, operations, QA, user, release and counsel-review legal template documents.
 
 ## Latest verified automated run
-- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49547696191
-- Exact commit tested: `bf197d7750a3a4356fc614f387f53edcea7472e8`
-- Result: **success** — frontend typecheck/tests/build, dependency audit, API tests, PostgreSQL 16 tenant-isolation tests, migration application/idempotent rerun, production container builds and container health/SPA-route smoke tests all passed.
+- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49550907576
+- Exact commit tested: `7dd68ae8373eb144784e0d228ce976a2c637a12d`
+- Result: **success** — frontend typecheck/tests/build, npm audit, Python dependency audit, API tests (including the new negative permission and CSV formula-injection tests), PostgreSQL 16 tenant-isolation tests, migration application/idempotent rerun, production container builds and container health/SPA-route smoke tests all passed.
 
 ## Not implemented or not verified
 - Live OIDC provider tenant/client configuration, redirect-origin verification and provider-backed login test.
