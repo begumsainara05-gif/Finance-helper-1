@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowDownToLine, ArrowRight, Bell, Building2, CalendarDays, Check, ChevronDown, CircleHelp, FileSpreadsheet, Filter, LayoutDashboard, Menu, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Users, WalletCards, X, AlertCircle, CheckCircle2, Clock3, Upload, RefreshCw } from "lucide-react";
 import { demoGstr2b, demoPurchase } from "./data/demo";
 import { parseInvoiceCsv, reconcile, type Invoice, type MatchResult } from "./domain/reconcile";
 import { readStore, writeStore } from "./lib/storage";
 import { createClient as createClientApi, updateClientStatus as updateClientStatusApi, createWorkspace as createWorkspaceApi, listClients, listWorkspaces, setActiveWorkspace, type ApiClient, type ApiException, type TeamMember, type Workspace, createImport, createReconciliationRun, exportRun, getRunResults, listExceptions, listImports, listRuns, listTeam, updateException as updateExceptionApi, updateTeamMember as updateTeamMemberApi, previewOnServer } from "./lib/api";
-import { clearAuthSession, completeLogin, getAccessToken, getOidcConfig, startLogin } from "./lib/auth";
+import { clearAuthSession, getAccessToken, getGoogleClientId, renderGoogleSignInButton } from "./lib/auth";
 
 type Client = { id: string; name: string; gstin: string; status: "Active" | "Review" | "Onboarding" | "Archived"; lastActivity: string };
 type CaseItem = { id: string; client: string; invoice: string; issue: string; owner: string; assignedUserId?: string | null; status: "Open" | "In review" | "Resolved"; amount: number };
@@ -63,14 +63,9 @@ export default function App() {
   useEffect(() => { if (authState === "signed-in") setPeriod(currentLocalPeriod); }, [authState]);
 
   useEffect(() => {
-    if (!getOidcConfig()) { setAuthState("demo"); return; }
-    if (!import.meta.env.VITE_API_BASE_URL) { setAuthError("VITE_API_BASE_URL is required when OIDC login is enabled."); setAuthState("signed-out"); return; }
-    const callback = window.location.pathname.endsWith("/auth/callback") || new URLSearchParams(window.location.search).has("code") || new URLSearchParams(window.location.search).has("error");
-    if (callback) {
-      completeLogin().then(() => { setAuthError(""); setAuthState("signed-in"); }).catch(error => { clearAuthSession(); setAuthError(error instanceof Error ? error.message : "Sign-in failed."); setAuthState("signed-out"); });
-    } else {
-      setAuthState(getAccessToken() ? "signed-in" : "signed-out");
-    }
+    if (!getGoogleClientId()) { setAuthState("demo"); return; }
+    if (!import.meta.env.VITE_API_BASE_URL) { setAuthError("VITE_API_BASE_URL is required when Google sign-in is enabled."); setAuthState("signed-out"); return; }
+    setAuthState(getAccessToken() ? "signed-in" : "signed-out");
   }, []);
   useEffect(() => {
     if (authState !== "signed-in") return;
@@ -235,7 +230,7 @@ export default function App() {
   const signOut = () => { clearAuthSession(); setActiveWorkspace(null); setWorkspaceId(""); setWorkspaces([]); setAuthState("signed-out"); setAuthError(""); };
   const handleCreateWorkspace = async (name:string) => { try { const created = await createWorkspaceApi(name); setWorkspaces([created]); setWorkspaceId(created.id); setAuthError(""); } catch (error) { setAuthError(error instanceof Error ? error.message : "Unable to create workspace."); } };
   if (authState === "checking") return <div className="auth-screen"><div className="auth-card">Loading Finance Helper…</div></div>;
-  if (authState === "signed-out") return <AuthGate error={authError} onLogin={() => startLogin().catch(error => setAuthError(error instanceof Error ? error.message : "Unable to start sign-in."))}/>;
+  if (authState === "signed-out") return <AuthGate error={authError} onSignedIn={() => { setAuthError(""); setAuthState("signed-in"); }} onError={setAuthError}/>;
   if (authState === "signed-in" && (workspaceLoading || !workspaceId)) return <WorkspaceGate loading={workspaceLoading} error={authError} onSignOut={signOut} onCreate={handleCreateWorkspace}/>;
 
   const title = page === "Overview" ? "Practice overview" : page;
@@ -290,8 +285,19 @@ function mapApiException(item: ApiException): CaseItem {
   return { id: item.id, client: item.client_name, invoice: left?.invoice_number ?? right?.invoice_number ?? "—", issue: item.explanation.differences.join(", ") || item.category.replaceAll("_", " "), owner: item.assigned_user_email ?? (item.assigned_user_id ? "Assigned member" : "Unassigned"), assignedUserId: item.assigned_user_id, status, amount };
 }
 
-function AuthGate({error,onLogin}:{error:string;onLogin:()=>void}) {
-  return <div className="auth-screen"><section className="auth-card"><div className="brand-mark"><WalletCards size={22}/></div><span className="eyebrow">FINANCE HELPER</span><h1>Sign in to your practice</h1><p>Use your organization's identity provider. Sign-in uses OpenID Connect Authorization Code with PKCE.</p>{error && <div className="auth-error" role="alert">{error}</div>}<button className="primary-button auth-submit" onClick={onLogin}>Continue with secure sign-in <ArrowRight size={16}/></button><small>Access tokens remain in memory and are not saved in browser local storage. If your session expires, sign in again.</small></section></div>;
+function AuthGate({error,onSignedIn,onError}:{error:string;onSignedIn:()=>void;onError:(message:string)=>void}) {
+  const buttonHost = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const host = buttonHost.current;
+    if (!host) return;
+    let active = true;
+    let cleanup: (() => void) | undefined;
+    renderGoogleSignInButton(host, onSignedIn, onError)
+      .then(dispose => { if (active) cleanup = dispose; else dispose(); })
+      .catch(reason => { if (active) onError(reason instanceof Error ? reason.message : "Unable to load Google sign-in."); });
+    return () => { active = false; cleanup?.(); };
+  }, [onSignedIn, onError]);
+  return <div className="auth-screen"><section className="auth-card"><div className="brand-mark"><WalletCards size={22}/></div><span className="eyebrow">FINANCE HELPER</span><h1>Sign in to your practice</h1><p>Continue securely with your Google Account. Finance Helper only requests your basic profile and email identity.</p>{error && <div className="auth-error" role="alert">{error}</div>}<div className="google-signin-host" ref={buttonHost} aria-label="Google sign-in button"/> <small>Your Google identity token is held in memory only and verified by the Finance Helper API. Sign in again after refreshing the page or when your session expires.</small></section></div>;
 }
 
 function WorkspaceGate({loading,error,onSignOut,onCreate}:{loading:boolean;error:string;onSignOut:()=>void;onCreate:(name:string)=>void}) {
