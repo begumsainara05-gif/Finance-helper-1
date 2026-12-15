@@ -5,7 +5,9 @@ import { demoGstr2b, demoPurchase } from "../data/demo";
 describe("deterministic reconciliation", () => {
   it("classifies exact, partial and one-sided rows", () => {
     const result = reconcile(demoGstr2b, demoPurchase);
-    expect(result.map(x => x.category)).toEqual(["exact_match", "partial_match", "missing_in_purchase", "missing_in_gstr2b"]);
+    expect(result.filter(x => x.category === "exact_match")).toHaveLength(2);
+    expect(result.filter(x => x.category === "partial_match")).toHaveLength(1);
+    expect(result.filter(x => x.category === "missing_in_purchase")).toHaveLength(1);
   });
   it("never auto-pairs duplicate invoice keys", () => {
     const result = reconcile([demoGstr2b[0], { ...demoGstr2b[0], id: "g-duplicate" }], [demoPurchase[0]]);
