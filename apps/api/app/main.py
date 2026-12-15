@@ -1,0 +1,33 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field, ConfigDict
+from typing import Literal
+from .reconciliation import Invoice, reconcile
+
+app = FastAPI(title="Finance Helper API", version="0.1.0", docs_url="/api/docs")
+app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_credentials=False, allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+
+class InvoiceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=80)
+    supplier_gstin: str = Field(min_length=1, max_length=15)
+    invoice_number: str = Field(min_length=1, max_length=100)
+    invoice_date: str = Field(min_length=8, max_length=10)
+    taxable_value: float = Field(ge=0, le=1_000_000_000)
+    tax_amount: float = Field(ge=0, le=1_000_000_000)
+    source: Literal["gstr2b", "purchase"]
+
+class PreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    gstr2b: list[InvoiceInput] = Field(max_length=10000)
+    purchase: list[InvoiceInput] = Field(max_length=10000)
+
+@app.get("/api/v1/health")
+def health():
+    return {"status": "ok", "service": "finance-helper-api", "mode": "stateless-preview"}
+
+@app.post("/api/v1/reconciliation/preview")
+def preview(payload: PreviewRequest):
+    left = [Invoice.from_input(x.model_dump()) for x in payload.gstr2b]
+    right = [Invoice.from_input(x.model_dump()) for x in payload.purchase]
+    return {"rules_version": "demo-v0.1", "results": [r.to_dict() for r in reconcile(left, right)]}
