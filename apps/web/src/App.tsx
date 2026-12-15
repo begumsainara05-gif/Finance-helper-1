@@ -3,7 +3,7 @@ import { Activity, ArrowDownToLine, ArrowRight, Bell, Building2, CalendarDays, C
 import { demoGstr2b, demoPurchase } from "./data/demo";
 import { parseInvoiceCsv, reconcile, type Invoice, type MatchResult } from "./domain/reconcile";
 import { readStore, writeStore } from "./lib/storage";
-import { createClient as createClientApi, createWorkspace as createWorkspaceApi, listClients, listWorkspaces, setActiveWorkspace, type ApiClient, type ApiException, type TeamMember, type Workspace, createImport, createReconciliationRun, exportRun, getRunResults, listExceptions, listTeam, updateException as updateExceptionApi, updateTeamMember as updateTeamMemberApi, previewOnServer } from "./lib/api";
+import { createClient as createClientApi, createWorkspace as createWorkspaceApi, listClients, listWorkspaces, setActiveWorkspace, type ApiClient, type ApiException, type TeamMember, type Workspace, createImport, createReconciliationRun, exportRun, getRunResults, listExceptions, listImports, listRuns, listTeam, updateException as updateExceptionApi, updateTeamMember as updateTeamMemberApi, previewOnServer } from "./lib/api";
 import { clearAuthSession, completeLogin, getAccessToken, getOidcConfig, startLogin } from "./lib/auth";
 
 type Client = { id: string; name: string; gstin: string; status: "Active" | "Review" | "Onboarding" | "Archived"; lastActivity: string };
@@ -43,6 +43,7 @@ export default function App() {
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [teamError, setTeamError] = useState("");
   const [latestRun, setLatestRun] = useState<{id:string;period:string;clientId:string}|null>(null);
+  const [sourceCounts, setSourceCounts] = useState<Record<string,{gstr2b:number;purchase:number}>>({});
   const [page, setPage] = useState<Page>("Overview");
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -97,6 +98,29 @@ export default function App() {
       .catch(error => { if (current) setTeamError(error instanceof Error ? error.message : "Team directory is not available for this role."); });
     return () => { current = false; };
   }, [authState, workspaceId]);
+  useEffect(() => {
+    if (authState !== "signed-in" || !selectedClient) return;
+    let current = true;
+    const key = selectedClient.id + ":" + period;
+    setLatestRun(null);
+    Promise.all([listImports(selectedClient.id, period), listRuns(selectedClient.id, period)]).then(async ([imports,runs]) => {
+      if (!current) return;
+      const counts = {
+        gstr2b: imports.find(x => x.source_kind === "gstr2b")?.row_count ?? 0,
+        purchase: imports.find(x => x.source_kind === "purchase_register")?.row_count ?? 0
+      };
+      setSourceCounts(prev => ({ ...prev, [key]: counts }));
+      if (runs.length) {
+        const latest = runs[0];
+        const restored = await getRunResults(latest.id);
+        if (current) {
+          setPeriodWorkspaces(prev => ({ ...prev, [period]: { ...(prev[period] ?? emptyPeriodWorkspace), results: restored } }));
+          setLatestRun({ id: latest.id, period, clientId: selectedClient.id });
+        }
+      }
+    }).catch(error => { if (current) setImportError(error instanceof Error ? error.message : "Unable to restore saved workspace data."); });
+    return () => { current = false; };
+  }, [authState, selectedClient?.id, period]);
   useEffect(() => { if (authState === "demo") writeStore("clients", clients); }, [authState, clients]);
   useEffect(() => { if (authState === "demo") writeStore("cases", cases); }, [authState, cases]);
   useEffect(() => { if (authState === "demo") writeStore("periodWorkspaces", periodWorkspaces); }, [authState, periodWorkspaces]);
@@ -135,6 +159,8 @@ export default function App() {
       if (authState === "signed-in") {
         if (!selectedClient) throw new Error("Open a client from the Clients page before importing source files.");
         const result = await createImport(selectedClient.id, period, source, rows);
+        const countKey = selectedClient.id + ":" + period;
+        setSourceCounts(prev => ({ ...prev, [countKey]: { ...(prev[countKey] ?? {gstr2b:0,purchase:0}), [source === "gstr2b" ? "gstr2b" : "purchase"]: rows.length } }));
         setNotice(result.replayed ? "This import was already received." : rows.length + " validated rows saved to the workspace.");
       }
       setPeriodWorkspaces(prev => {
@@ -224,8 +250,8 @@ export default function App() {
         <div className="page-heading"><div><div className="eyebrow">MONDAY, 15 DECEMBER 2026 <span>•</span> FINANCIAL YEAR 2026–27</div><h1>{title}</h1><p>{description[page]}</p></div><div className="heading-actions"><label className="period-select"><CalendarDays size={16}/><select aria-label="Tax period" value={period} onChange={e => setPeriod(e.target.value)}>{Array.from({length: 24}, (_,i) => { const d = new Date(2025, 3 + i, 1); const v = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); return <option key={v} value={v}>{monthLabel(v)}</option>; })}</select><ChevronDown size={14}/></label>{page === "Clients" && <button className="primary-button" onClick={() => setShowClientForm(true)}><Plus size={17}/> Add client</button>}{page === "Reconciliation" && <button className="primary-button" onClick={runReconciliation}><RefreshCw size={16}/> Run preview</button>}</div></div>
 
         {page === "Overview" && <Overview clients={clients} cases={cases} results={results} onNavigate={changePage} onRun={runReconciliation}/>}
-        {page === "Clients" && <Clients clients={filteredClients} query={query} setQuery={setQuery} status={statusFilter} setStatus={setStatusFilter} onAdd={() => setShowClientForm(true)} onOpen={client => { setSelectedClient(client); if (authState === "signed-in") setPeriodWorkspaces(prev => ({ ...prev, [period]: emptyPeriodWorkspace })); setLatestRun(null); setPage("Reconciliation"); setMobileOpen(false); }}/>}
-        {page === "Reconciliation" && <Reconciliation results={visibleResults} period={period} clientName={selectedClient?.name} serverMode={authState === "signed-in"} gstrRows={visibleGstrRows.length} purchaseRows={visiblePurchaseRows.length} onExport={exportCsv} onImport={importFile} onRun={runReconciliation} error={importError}/>}
+        {page === "Clients" && <Clients clients={filteredClients} query={query} setQuery={setQuery} status={statusFilter} setStatus={setStatusFilter} onAdd={() => setShowClientForm(true)} onOpen={client => { setSelectedClient(client); setLatestRun(null); setPage("Reconciliation"); setMobileOpen(false); }}/>}
+        {page === "Reconciliation" && <Reconciliation results={visibleResults} period={period} clientName={selectedClient?.name} serverMode={authState === "signed-in"} gstrRows={authState === "signed-in" ? (selectedClient ? sourceCounts[selectedClient.id + ":" + period]?.gstr2b ?? 0 : 0) : visibleGstrRows.length} purchaseRows={authState === "signed-in" ? (selectedClient ? sourceCounts[selectedClient.id + ":" + period]?.purchase ?? 0 : 0) : visiblePurchaseRows.length} onExport={exportCsv} onImport={importFile} onRun={runReconciliation} error={importError}/>}
         {page === "Exceptions" && <Exceptions cases={cases} setCases={setCases} onStatusChange={authState === "signed-in" ? async (id,status) => { try { await updateExceptionApi(id, status === "Open" ? "open" : status === "In review" ? "in_review" : "resolved"); setCases(prev => prev.map(item => item.id === id ? { ...item, status } : item)); } catch (error) { setNotice(error instanceof Error ? error.message : "Unable to update exception."); } } : undefined}/>}
         {page === "Reports" && <Reports results={results} cases={cases} period={period} onExport={exportCsv}/>}
         {page === "Team" && <Team members={authState === "signed-in" ? teamMembers : null} error={teamError} canManage={workspaces.find(w => w.id === workspaceId)?.role === "owner" || workspaces.find(w => w.id === workspaceId)?.role === "admin"} isOwner={workspaces.find(w => w.id === workspaceId)?.role === "owner"} onUpdate={async (member,role,status) => { try { await updateTeamMemberApi(member.user_id,role,status); setTeamMembers(prev => prev.map(x => x.user_id === member.user_id ? { ...x, role, status } : x)); setNotice("Team access updated."); } catch (error) { setNotice(error instanceof Error ? error.message : "Unable to update team access."); } }}/>}
