@@ -1,4 +1,6 @@
+import csv
 import hashlib
+import io
 import json
 import re
 from dataclasses import dataclass
@@ -7,6 +9,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
@@ -143,13 +146,13 @@ def update_client_status(client_id:UUID,payload:ClientStatusUpdate,context:Works
 def create_import(client_id:UUID,payload:ImportCreate,context:WorkspaceContext=Depends(require_roles("owner","admin","reviewer","preparer")),db:Session=Depends(get_db)):
     client=db.scalar(select(Client).where(Client.id==client_id,Client.organization_id==context.organization_id))
     if client is None: raise HTTPException(status_code=404,detail="Client not found.")
+    request_fingerprint=hashlib.sha256(json.dumps({"client_id":str(client_id),"period":payload.tax_period,"source_kind":payload.source_kind,"rows":[row.model_dump() for row in payload.rows]},sort_keys=True,separators=(",",":")).encode()).hexdigest()
     existing=db.scalar(select(ImportJob).where(ImportJob.organization_id==context.organization_id,ImportJob.idempotency_key==payload.idempotency_key))
     if existing:
-        if existing.client_id!=client_id or existing.tax_period!=payload.tax_period or existing.source_kind!=payload.source_kind:
-            raise HTTPException(status_code=409,detail="Idempotency key was already used for a different import.")
-        count=db.scalar(select(SourceRecord).where(SourceRecord.import_job_id==existing.id).with_only_columns(SourceRecord.id).order_by(None).limit(10001))
+        if existing.client_id!=client_id or existing.tax_period!=payload.tax_period or existing.source_kind!=payload.source_kind or existing.request_fingerprint!=request_fingerprint:
+            raise HTTPException(status_code=409,detail="Idempotency key was already used for a different import payload.")
         return {"id":str(existing.id),"status":existing.status,"replayed":True}
-    job=ImportJob(organization_id=context.organization_id,client_id=client_id,tax_period=payload.tax_period,source_kind=payload.source_kind,status="committed",idempotency_key=payload.idempotency_key)
+    job=ImportJob(organization_id=context.organization_id,client_id=client_id,tax_period=payload.tax_period,source_kind=payload.source_kind,status="committed",idempotency_key=payload.idempotency_key,request_fingerprint=request_fingerprint)
     db.add(job);db.flush()
     source="gstr2b" if payload.source_kind=="gstr2b" else "purchase"
     for index,row in enumerate(payload.rows, start=1):
@@ -218,10 +221,44 @@ def list_exceptions(status:Literal["open","in_review","resolved"]|None=None,cont
 def update_exception(exception_id:UUID,payload:ExceptionUpdate,context:WorkspaceContext=Depends(require_roles("owner","admin","reviewer","preparer")),db:Session=Depends(get_db)):
     case=db.scalar(select(ExceptionCase).where(ExceptionCase.id==exception_id,ExceptionCase.organization_id==context.organization_id))
     if case is None: raise HTTPException(status_code=404,detail="Exception not found.")
-    if payload.assigned_user_id is not None:
-        member=db.scalar(select(Membership).where(Membership.organization_id==context.organization_id,Membership.user_id==payload.assigned_user_id,Membership.status=="active"))
-        if member is None: raise HTTPException(status_code=422,detail="Assignee must be an active member of this workspace.")
-    case.status=payload.status;case.assigned_user_id=payload.assigned_user_id
+    case.status=payload.status
+    if "assigned_user_id" in payload.model_fields_set:
+        if payload.assigned_user_id is not None:
+            member=db.scalar(select(Membership).where(Membership.organization_id==context.organization_id,Membership.user_id==payload.assigned_user_id,Membership.status=="active"))
+            if member is None: raise HTTPException(status_code=422,detail="Assignee must be an active member of this workspace.")
+        case.assigned_user_id=payload.assigned_user_id
     db.add(AuditEvent(organization_id=context.organization_id,actor_user_id=context.user_id,action="exception.updated",resource_type="exception_case",resource_id=case.id,event_metadata={"status":case.status,"assigned_user_id":str(case.assigned_user_id) if case.assigned_user_id else None}))
     db.commit()
     return {"id":str(case.id),"status":case.status,"assigned_user_id":str(case.assigned_user_id) if case.assigned_user_id else None}
+
+
+@router.get("/reconciliation-runs/{run_id}/results")
+def get_run_results(run_id:UUID,context:WorkspaceContext=Depends(get_workspace_context),db:Session=Depends(get_db)):
+    run=db.scalar(select(ReconciliationRun).where(ReconciliationRun.id==run_id,ReconciliationRun.organization_id==context.organization_id))
+    if run is None: raise HTTPException(status_code=404,detail="Reconciliation run not found.")
+    rows=db.scalars(select(MatchResult).where(MatchResult.run_id==run.id,MatchResult.organization_id==context.organization_id).order_by(MatchResult.created_at)).all()
+    return {"run_id":str(run.id),"tax_period":run.tax_period,"rules_version":run.rules_version,"results":[x.explanation for x in rows]}
+
+def _safe_csv_cell(value):
+    text_value="" if value is None else str(value)
+    if text_value.startswith(("=","+","-","@","\\t","\\r")):
+        return "'" + text_value
+    return text_value
+
+@router.get("/reconciliation-runs/{run_id}/export.csv")
+def export_run_csv(run_id:UUID,context:WorkspaceContext=Depends(get_workspace_context),db:Session=Depends(get_db)):
+    run=db.scalar(select(ReconciliationRun).where(ReconciliationRun.id==run_id,ReconciliationRun.organization_id==context.organization_id))
+    if run is None: raise HTTPException(status_code=404,detail="Reconciliation run not found.")
+    rows=db.scalars(select(MatchResult).where(MatchResult.run_id==run.id,MatchResult.organization_id==context.organization_id).order_by(MatchResult.created_at)).all()
+    output=io.StringIO(newline="")
+    writer=csv.writer(output)
+    writer.writerow(["Category","Supplier GSTIN","Invoice number","GSTR-2B taxable value","Purchase taxable value","Differences","Explanation"])
+    for item in rows:
+        detail=item.explanation
+        left=detail.get("gstr2b") or {}
+        right=detail.get("purchase") or {}
+        writer.writerow([_safe_csv_cell(item.category),_safe_csv_cell(left.get("supplier_gstin") or right.get("supplier_gstin")),_safe_csv_cell(left.get("invoice_number") or right.get("invoice_number")),_safe_csv_cell(left.get("taxable_value")),_safe_csv_cell(right.get("taxable_value")),_safe_csv_cell("; ".join(detail.get("differences",[]))),_safe_csv_cell(detail.get("explanation"))])
+    db.add(AuditEvent(organization_id=context.organization_id,actor_user_id=context.user_id,action="reconciliation.exported",resource_type="reconciliation_run",resource_id=run.id,event_metadata={"row_count":len(rows),"format":"csv"}))
+    db.commit()
+    filename=f"finance-helper-{run.tax_period}-{run.id}.csv"
+    return Response(content="\\ufeff"+output.getvalue(),media_type="text/csv; charset=utf-8",headers={"Content-Disposition":f'attachment; filename="{filename}"',"Cache-Control":"no-store"})

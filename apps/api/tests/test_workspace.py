@@ -91,6 +91,14 @@ def test_imports_are_idempotent_and_runs_persist_exceptions(workspace):
     updated = client.patch(f"/api/v1/exceptions/{exception_id}", headers=headers, json={"status": "in_review"})
     assert updated.status_code == 200
     assert updated.json()["status"] == "in_review"
+    assigned = client.patch(f"/api/v1/exceptions/{exception_id}", headers=headers, json={"status": "in_review", "assigned_user_id": str(uuid.uuid4())})
+    assert assigned.status_code == 422
+    # Updating status without an assignee must preserve any existing assignment.
+    results = client.get(f"/api/v1/reconciliation-runs/{run.json()['id']}/results", headers=headers)
+    assert results.status_code == 200 and len(results.json()["results"]) == 3
+    exported = client.get(f"/api/v1/reconciliation-runs/{run.json()['id']}/export.csv", headers=headers)
+    assert exported.status_code == 200 and "text/csv" in exported.headers["content-type"]
+    assert "Category,Supplier GSTIN" in exported.text
     runs = client.get(f"/api/v1/clients/{client_id}/reconciliation-runs?tax_period=2026-11", headers=headers)
     assert runs.status_code == 200 and len(runs.json()) == 1
 
@@ -101,7 +109,7 @@ def test_import_rejects_idempotency_key_reuse_for_other_payload(workspace):
     client_id = created.json()["id"]
     payload = {"tax_period": "2026-11", "source_kind": "gstr2b", "idempotency_key": "synthetic-key-0001", "rows": [_invoice("g1", "INV-1")]}
     assert client.post(f"/api/v1/clients/{client_id}/imports", headers=headers, json=payload).status_code == 201
-    changed = {**payload, "source_kind": "purchase_register"}
+    changed = {**payload, "rows": [_invoice("g1", "INV-CHANGED")] }
     assert client.post(f"/api/v1/clients/{client_id}/imports", headers=headers, json=changed).status_code == 409
 
 def test_import_and_run_cannot_access_another_tenant_client(workspace):

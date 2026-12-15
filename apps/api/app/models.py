@@ -48,6 +48,7 @@ class ImportJob(Base):
     source_kind: Mapped[str] = mapped_column(String(30), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="committed")
     idempotency_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now_utc, nullable=False)
     __table_args__ = (UniqueConstraint("organization_id", "idempotency_key"), Index("imports_org_client_period_idx", "organization_id", "client_id", "tax_period"))
 
