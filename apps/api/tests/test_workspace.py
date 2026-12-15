@@ -47,7 +47,7 @@ def test_create_and_list_clients_are_tenant_scoped(workspace):
     archived = client.patch(f"/api/v1/clients/{created.json()['id']}", headers=headers, json={"status":"archived"})
     assert archived.status_code == 200 and archived.json()["status"] == "archived"
     with Session(engine) as db:
-        assert len(db.scalars(select(AuditEvent)).all()) == 1
+        assert len(db.scalars(select(AuditEvent)).all()) == 2
 
 def test_unknown_organization_is_denied(workspace):
     client, _, _ = workspace
