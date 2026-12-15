@@ -82,6 +82,10 @@ export async function listWorkspaces(): Promise<Workspace[]> {
   return request<Workspace[]>("/workspaces", {}, false);
 }
 
+export async function createWorkspace(name: string): Promise<Workspace> {
+  return request<Workspace>("/workspaces", { method: "POST", body: JSON.stringify({ name }) }, false);
+}
+
 export async function listClients(): Promise<ApiClient[]> {
   return request<ApiClient[]>("/clients");
 }

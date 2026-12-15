@@ -3,7 +3,7 @@ import { Activity, ArrowDownToLine, ArrowRight, Bell, Building2, CalendarDays, C
 import { demoGstr2b, demoPurchase } from "./data/demo";
 import { parseInvoiceCsv, reconcile, type Invoice, type MatchResult } from "./domain/reconcile";
 import { readStore, writeStore } from "./lib/storage";
-import { createClient as createClientApi, listClients, listWorkspaces, setActiveWorkspace, type ApiClient, type ApiException, type TeamMember, type Workspace, createImport, createReconciliationRun, exportRun, getRunResults, listExceptions, listTeam, updateException as updateExceptionApi, updateTeamMember as updateTeamMemberApi, previewOnServer } from "./lib/api";
+import { createClient as createClientApi, createWorkspace as createWorkspaceApi, listClients, listWorkspaces, setActiveWorkspace, type ApiClient, type ApiException, type TeamMember, type Workspace, createImport, createReconciliationRun, exportRun, getRunResults, listExceptions, listTeam, updateException as updateExceptionApi, updateTeamMember as updateTeamMemberApi, previewOnServer } from "./lib/api";
 import { clearAuthSession, completeLogin, getAccessToken, getOidcConfig, startLogin } from "./lib/auth";
 
 type Client = { id: string; name: string; gstin: string; status: "Active" | "Review" | "Onboarding" | "Archived"; lastActivity: string };
@@ -193,9 +193,10 @@ export default function App() {
   }
 
   const signOut = () => { clearAuthSession(); setActiveWorkspace(null); setWorkspaceId(""); setWorkspaces([]); setAuthState("signed-out"); setAuthError(""); };
+  const handleCreateWorkspace = async (name:string) => { try { const created = await createWorkspaceApi(name); setWorkspaces([created]); setWorkspaceId(created.id); setAuthError(""); } catch (error) { setAuthError(error instanceof Error ? error.message : "Unable to create workspace."); } };
   if (authState === "checking") return <div className="auth-screen"><div className="auth-card">Loading Finance Helper…</div></div>;
   if (authState === "signed-out") return <AuthGate error={authError} onLogin={() => startLogin().catch(error => setAuthError(error instanceof Error ? error.message : "Unable to start sign-in."))}/>;
-  if (authState === "signed-in" && (workspaceLoading || !workspaceId)) return <WorkspaceGate loading={workspaceLoading} error={authError} onSignOut={signOut}/>;
+  if (authState === "signed-in" && (workspaceLoading || !workspaceId)) return <WorkspaceGate loading={workspaceLoading} error={authError} onSignOut={signOut} onCreate={handleCreateWorkspace}/>;
 
   const title = page === "Overview" ? "Practice overview" : page;
   const description: Record<Page, string> = {
@@ -253,8 +254,9 @@ function AuthGate({error,onLogin}:{error:string;onLogin:()=>void}) {
   return <div className="auth-screen"><section className="auth-card"><div className="brand-mark"><WalletCards size={22}/></div><span className="eyebrow">FINANCE HELPER</span><h1>Sign in to your practice</h1><p>Use your organization's identity provider. Sign-in uses OpenID Connect Authorization Code with PKCE.</p>{error && <div className="auth-error" role="alert">{error}</div>}<button className="primary-button auth-submit" onClick={onLogin}>Continue with secure sign-in <ArrowRight size={16}/></button><small>Access tokens remain in memory and are not saved in browser local storage. If your session expires, sign in again.</small></section></div>;
 }
 
-function WorkspaceGate({loading,error,onSignOut}:{loading:boolean;error:string;onSignOut:()=>void}) {
-  return <div className="auth-screen"><section className="auth-card"><div className="brand-mark"><Building2 size={22}/></div><span className="eyebrow">WORKSPACE ACCESS</span><h1>{loading ? "Loading your workspace" : "No active workspace"}</h1><p>{loading ? "Checking your active memberships…" : error || "Ask a workspace owner to add your account."}</p>{!loading && <button className="secondary-button" onClick={onSignOut}>Sign out</button>}</section></div>;
+function WorkspaceGate({loading,error,onSignOut,onCreate}:{loading:boolean;error:string;onSignOut:()=>void;onCreate:(name:string)=>void}) {
+  const [name,setName]=useState("");
+  return <div className="auth-screen"><section className="auth-card"><div className="brand-mark"><Building2 size={22}/></div><span className="eyebrow">WORKSPACE ACCESS</span><h1>{loading ? "Loading your workspace" : "Create your practice workspace"}</h1><p>{loading ? "Checking your active memberships…" : error || "Create a workspace to begin. You will become its first owner."}</p>{!loading && <form className="workspace-create" onSubmit={e=>{e.preventDefault();if(name.trim())onCreate(name.trim());}}><label htmlFor="workspace-name">Practice / workspace name</label><input id="workspace-name" value={name} onChange={e=>setName(e.target.value)} maxLength={160} required placeholder="e.g. Alpine & Partners"/><button className="primary-button auth-submit" type="submit">Create workspace <ArrowRight size={16}/></button></form>}{!loading && <button className="secondary-button" onClick={onSignOut}>Sign out</button>}</section></div>;
 }
 
 function Overview({ clients, cases, results, onNavigate, onRun }: { clients: Client[]; cases: CaseItem[]; results: MatchResult[]; onNavigate: (p: Page) => void; onRun: () => void }) {
