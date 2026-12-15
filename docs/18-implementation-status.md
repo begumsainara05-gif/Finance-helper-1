@@ -3,8 +3,10 @@
 ## Implemented in the repository
 - Responsive React/TypeScript website with dashboard, clients, reconciliation, exceptions, reports, team and settings sections.
 - Synthetic demo mode with browser-local persistence separated from authenticated mode.
-- Browser OIDC Authorization Code + PKCE (S256), state/nonce validation, RS256 ID-token verification, in-memory access-token handling and sign-out.
-- API access-token verification using configured issuer, audience and JWKS; unauthenticated preview is disabled unless the API is explicitly in development mode.
+- Google Identity Services sign-in button using the Google ID credential flow; only basic identity/profile/email is requested, with no Gmail, Drive or Calendar scopes.
+- Google ID tokens are held in memory only. The API verifies RS256 signatures against Google's published JWKS and checks the exact Google issuer, configured web-client audience, expiry, subject and verified-email claim. The token is used as an identity assertion for Finance Helper API requests, not for Google API access.
+- Google web-client and API environment templates, exact matching audience instructions, and Google Identity deployment documentation. No live Google OAuth client has been configured or provider-tested.
+- Unauthenticated preview is disabled unless the API is explicitly in development mode.
 - First-owner workspace creation for verified identities and active workspace selection.
 - Authenticated client list/create/status, role-gated client status controls, structured CSV-row imports, persisted reconciliation runs/results, exception list/status/active-member assignment, CSV exports, team directory/role changes and audit-event APIs.
 - Active-membership and role checks; tenant context is set transaction-locally for PostgreSQL requests.
@@ -20,12 +22,12 @@
 - Product, architecture, data, reconciliation, API, security, threat model, operations, QA, user, release and counsel-review legal template documents.
 
 ## Latest verified automated run
-- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49552387962
-- Exact commit tested: `5ecc89a50487cd4e6ba94d443a24105b9af28027`
-- Result: **success** — `npm ci`, npm audit, frontend typecheck/tests/build, Python dependency audit, API tests, PostgreSQL 16 tenant-isolation tests, migration application/idempotent rerun, production container builds and container health/SPA-route smoke tests all passed.
+- Workflow: https://github.com/begumsainara05-gif/Finance-helper-1/actions/runs/49554915656
+- Exact commit tested: `a22bb46e22b35399201432aac4a5bf4beb4a0f3f`
+- Result: **success** — `npm ci`, npm audit, frontend typecheck/tests/build, Python dependency audit, API tests (including real RS256 Google-token signature, issuer, audience, expiry, email-verification and invalid-signature cases), PostgreSQL 16 tenant-isolation tests, migration application/idempotent rerun, production container builds and container health/SPA-route smoke tests all passed.
 
 ## Not implemented or not verified
-- Live OIDC provider tenant/client configuration, redirect-origin verification and provider-backed login test.
+- Live Google OAuth Web client creation/configuration by the responsible adult account owner, authorized JavaScript origin verification and provider-backed login test.
 - Production PostgreSQL provisioning, dedicated non-owner runtime role/grants, production migration execution and independent RLS/security review.
 - Raw-file upload, quarantine, private object storage, malware scanning and upload-size limits. Current browser flow parses CSV locally and sends structured rows only.
 - Team invitations, acceptance and email delivery.
