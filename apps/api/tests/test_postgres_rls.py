@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 
 MIGRATIONS = Path(__file__).resolve().parents[3] / "database" / "migrations"
 
@@ -37,7 +38,7 @@ def test_postgres_rls_blocks_cross_tenant_reads_and_writes():
                 runtime.execute("SELECT set_config('app.organization_id', %s, true)", (org_a,))
                 visible = runtime.execute("SELECT display_name FROM clients ORDER BY display_name").fetchall()
                 assert visible == [("Client A",)]
-                runtime.execute("INSERT INTO audit_events (organization_id,action,resource_type,metadata) VALUES (%s,%s,%s,%s)", (org_a,"test.write","test_resource",{"source":"rls-test"}))
+                runtime.execute("INSERT INTO audit_events (organization_id,action,resource_type,metadata) VALUES (%s,%s,%s,%s)", (org_a,"test.write","test_resource",Jsonb({"source":"rls-test"})))
             with pytest.raises(psycopg.errors.InsufficientPrivilege):
                 with runtime.transaction():
                     runtime.execute("SELECT set_config('app.organization_id', %s, true)", (org_a,))
