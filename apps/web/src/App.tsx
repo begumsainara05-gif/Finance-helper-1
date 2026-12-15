@@ -101,7 +101,7 @@ export default function App() {
   const openCases = cases.filter(c => c.status !== "Resolved").length;
   const activeWorkspace = periodWorkspaces[period] ?? emptyPeriodWorkspace;
   const { gstrRows, purchaseRows, results } = activeWorkspace;
-  const visibleResults = selectedClient ? results.filter(r => (r.gstr2b?.supplierGstin ?? r.purchase?.supplierGstin) === selectedClient.gstin) : results;
+  const visibleResults = authState === "signed-in" ? (selectedClient && latestRun?.clientId === selectedClient.id && latestRun.period === period ? results : []) : selectedClient ? results.filter(r => (r.gstr2b?.supplierGstin ?? r.purchase?.supplierGstin) === selectedClient.gstin) : results;
   const visibleGstrRows = selectedClient ? gstrRows.filter(r => r.supplierGstin === selectedClient.gstin) : gstrRows;
   const visiblePurchaseRows = selectedClient ? purchaseRows.filter(r => r.supplierGstin === selectedClient.gstin) : purchaseRows;
   const changePage = (next: Page) => { setPage(next); setSelectedClient(null); setMobileOpen(false); setQuery(""); setStatusFilter("All"); };

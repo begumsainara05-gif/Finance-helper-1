@@ -170,3 +170,19 @@ def test_admin_cannot_grant_admin_or_owner_access(workspace):
         db.commit()
     response = client.patch(f"/api/v1/team/{member_id}", headers={"X-Organization-ID":str(org_id)}, json={"role":"owner","status":"active"})
     assert response.status_code == 403
+
+
+def test_cors_allows_authenticated_workspace_patch_requests(workspace):
+    client, _, _ = workspace
+    response = client.options(
+        "/api/v1/clients/00000000-0000-0000-0000-000000000000",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "PATCH",
+            "Access-Control-Request-Headers": "authorization,content-type,x-organization-id",
+        },
+    )
+    assert response.status_code == 200
+    assert "PATCH" in response.headers["access-control-allow-methods"]
+    assert "authorization" in response.headers["access-control-allow-headers"].lower()
+    assert "x-organization-id" in response.headers["access-control-allow-headers"].lower()
