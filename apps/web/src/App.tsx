@@ -3,9 +3,10 @@ import { Activity, ArrowDownToLine, ArrowRight, Bell, Building2, CalendarDays, C
 import { demoGstr2b, demoPurchase } from "./data/demo";
 import { parseInvoiceCsv, reconcile, type Invoice, type MatchResult } from "./domain/reconcile";
 import { readStore, writeStore } from "./lib/storage";
-import { previewOnServer } from "./lib/api";
+import { createClient as createClientApi, listClients, listWorkspaces, setActiveWorkspace, type ApiClient, type Workspace, previewOnServer } from "./lib/api";
+import { clearAuthSession, completeLogin, getAccessToken, getOidcConfig, startLogin } from "./lib/auth";
 
-type Client = { id: string; name: string; gstin: string; status: "Active" | "Review" | "Onboarding"; lastActivity: string };
+type Client = { id: string; name: string; gstin: string; status: "Active" | "Review" | "Onboarding" | "Archived"; lastActivity: string };
 type CaseItem = { id: string; client: string; invoice: string; issue: string; owner: string; status: "Open" | "In review" | "Resolved"; amount: number };
 type Page = "Overview" | "Clients" | "Reconciliation" | "Exceptions" | "Reports" | "Team" | "Settings";
 type PeriodWorkspace = { gstrRows: Invoice[]; purchaseRows: Invoice[]; results: MatchResult[] };
@@ -34,6 +35,11 @@ const money = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency",
 const monthLabel = (m: string) => new Date(m + "-01T00:00:00").toLocaleDateString("en-IN", { month: "long", year: "numeric" });
 
 export default function App() {
+  const [authState, setAuthState] = useState<"checking" | "demo" | "signed-out" | "signed-in">("checking");
+  const [authError, setAuthError] = useState("");
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [workspaceId, setWorkspaceId] = useState("");
+  const [workspaceLoading, setWorkspaceLoading] = useState(false);
   const [page, setPage] = useState<Page>("Overview");
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -49,9 +55,43 @@ export default function App() {
   const [periodWorkspaces, setPeriodWorkspaces] = useState<Record<string, PeriodWorkspace>>(() => readStore("periodWorkspaces", { "2026-11": { gstrRows: demoGstr2b, purchaseRows: demoPurchase, results: reconcile(demoGstr2b, demoPurchase) } }));
   const [importError, setImportError] = useState("");
 
-  useEffect(() => writeStore("clients", clients), [clients]);
-  useEffect(() => writeStore("cases", cases), [cases]);
-  useEffect(() => writeStore("periodWorkspaces", periodWorkspaces), [periodWorkspaces]);
+  useEffect(() => {
+    if (!getOidcConfig()) { setAuthState("demo"); return; }
+    if (!import.meta.env.VITE_API_BASE_URL) { setAuthError("VITE_API_BASE_URL is required when OIDC login is enabled."); setAuthState("signed-out"); return; }
+    const callback = window.location.pathname.endsWith("/auth/callback") || new URLSearchParams(window.location.search).has("code") || new URLSearchParams(window.location.search).has("error");
+    if (callback) {
+      completeLogin().then(() => { setAuthError(""); setAuthState("signed-in"); }).catch(error => { clearAuthSession(); setAuthError(error instanceof Error ? error.message : "Sign-in failed."); setAuthState("signed-out"); });
+    } else {
+      setAuthState(getAccessToken() ? "signed-in" : "signed-out");
+    }
+  }, []);
+  useEffect(() => {
+    if (authState !== "signed-in") return;
+    let current = true;
+    setWorkspaceLoading(true);
+    listWorkspaces().then(rows => {
+      if (!current) return;
+      setWorkspaces(rows);
+      if (rows.length) setWorkspaceId(rows[0].id);
+      else setAuthError("Your account has no active Finance Helper workspace. A workspace owner must provision your membership.");
+    }).catch(error => { if (current) setAuthError(error instanceof Error ? error.message : "Unable to load workspaces."); })
+      .finally(() => { if (current) setWorkspaceLoading(false); });
+    return () => { current = false; };
+  }, [authState]);
+  useEffect(() => {
+    if (authState !== "signed-in" || !workspaceId) return;
+    let current = true;
+    setActiveWorkspace(workspaceId);
+    listClients().then(rows => {
+      if (!current) return;
+      setClients(rows.map(mapApiClient));
+      setSelectedClient(null);
+    }).catch(error => { if (current) setAuthError(error instanceof Error ? error.message : "Unable to load clients."); });
+    return () => { current = false; };
+  }, [authState, workspaceId]);
+  useEffect(() => { if (authState === "demo") writeStore("clients", clients); }, [authState, clients]);
+  useEffect(() => { if (authState === "demo") writeStore("cases", cases); }, [authState, cases]);
+  useEffect(() => { if (authState === "demo") writeStore("periodWorkspaces", periodWorkspaces); }, [authState, periodWorkspaces]);
   useEffect(() => { if (!notice) return; const id = window.setTimeout(() => setNotice(""), 3200); return () => window.clearTimeout(id); }, [notice]);
 
   const filteredClients = useMemo(() => clients.filter(c => (c.name + " " + c.gstin + " " + c.id).toLowerCase().includes(query.toLowerCase()) && (statusFilter === "All" || c.status === statusFilter)), [clients, query, statusFilter]);
@@ -63,13 +103,20 @@ export default function App() {
   const visiblePurchaseRows = selectedClient ? purchaseRows.filter(r => r.supplierGstin === selectedClient.gstin) : purchaseRows;
   const changePage = (next: Page) => { setPage(next); setSelectedClient(null); setMobileOpen(false); setQuery(""); setStatusFilter("All"); };
 
-  function addClient(e: React.FormEvent) {
+  async function addClient(e: React.FormEvent) {
     e.preventDefault();
     const name = clientName.trim();
     const gstin = clientGstin.trim().toUpperCase();
     if (!name || !/^[0-9A-Z]{15}$/.test(gstin)) { setNotice("Enter a client name and a 15-character GSTIN-shaped demo value."); return; }
-    setClients(prev => [{ id: "C-" + (1000 + prev.length + 1), name, gstin, status: "Onboarding", lastActivity: "Just added" }, ...prev]);
-    setClientName(""); setClientGstin(""); setShowClientForm(false); setNotice("Client workspace created.");
+    try {
+      if (authState === "signed-in") {
+        const created = await createClientApi(name, gstin);
+        setClients(prev => [mapApiClient(created), ...prev]);
+      } else {
+        setClients(prev => [{ id: "C-" + (1000 + prev.length + 1), name, gstin, status: "Onboarding", lastActivity: "Just added" }, ...prev]);
+      }
+      setClientName(""); setClientGstin(""); setShowClientForm(false); setNotice("Client workspace created.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Unable to create client."); }
   }
 
   async function importFile(event: React.ChangeEvent<HTMLInputElement>, source: "gstr2b" | "purchase") {
@@ -110,6 +157,11 @@ export default function App() {
     setNotice("Workpaper CSV exported.");
   }
 
+  const signOut = () => { clearAuthSession(); setActiveWorkspace(null); setWorkspaceId(""); setWorkspaces([]); setAuthState("signed-out"); setAuthError(""); };
+  if (authState === "checking") return <div className="auth-screen"><div className="auth-card">Loading Finance Helper…</div></div>;
+  if (authState === "signed-out") return <AuthGate error={authError} onLogin={() => startLogin().catch(error => setAuthError(error instanceof Error ? error.message : "Unable to start sign-in."))}/>;
+  if (authState === "signed-in" && (workspaceLoading || !workspaceId)) return <WorkspaceGate loading={workspaceLoading} error={authError} onSignOut={signOut}/>;
+
   const title = page === "Overview" ? "Practice overview" : page;
   const description: Record<Page, string> = {
     Overview: "A clear view of your practice work and what needs attention.",
@@ -130,7 +182,7 @@ export default function App() {
     </aside>
     {mobileOpen && <button className="mobile-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)}/>}
     <main className="main-area">
-      <header className="topbar"><button className="icon-button mobile-menu" aria-label="Open menu" onClick={() => setMobileOpen(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <strong>{page}</strong></div><div className="top-actions"><span className="environment-pill"><i/> Demo workspace</span><button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNotice("You are all caught up.")}><Bell size={18}/><b/></button><div className="top-avatar">AD</div></div></header>
+      <header className="topbar"><button className="icon-button mobile-menu" aria-label="Open menu" onClick={() => setMobileOpen(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <span>/</span> <strong>{page}</strong></div><div className="top-actions"><span className="environment-pill"><i/> {authState === "demo" ? "Demo workspace" : workspaces.find(x => x.id === workspaceId)?.name ?? "Workspace"}</span>{authState === "signed-in" && workspaces.length > 1 && <select className="workspace-picker" aria-label="Choose workspace" value={workspaceId} onChange={e => setWorkspaceId(e.target.value)}>{workspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>}{authState === "signed-in" && <button className="secondary-button small-button" onClick={signOut}>Sign out</button>}<button className="icon-button notification-button" aria-label="Notifications" onClick={() => setNotice("You are all caught up.")}><Bell size={18}/><b/></button><div className="top-avatar">{authState === "demo" ? "AD" : "FH"}</div></div></header>
       <div className="page-wrap">
         <div className="page-heading"><div><div className="eyebrow">MONDAY, 15 DECEMBER 2026 <span>•</span> FINANCIAL YEAR 2026–27</div><h1>{title}</h1><p>{description[page]}</p></div><div className="heading-actions"><label className="period-select"><CalendarDays size={16}/><select aria-label="Tax period" value={period} onChange={e => setPeriod(e.target.value)}>{Array.from({length: 24}, (_,i) => { const d = new Date(2025, 3 + i, 1); const v = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); return <option key={v} value={v}>{monthLabel(v)}</option>; })}</select><ChevronDown size={14}/></label>{page === "Clients" && <button className="primary-button" onClick={() => setShowClientForm(true)}><Plus size={17}/> Add client</button>}{page === "Reconciliation" && <button className="primary-button" onClick={runReconciliation}><RefreshCw size={16}/> Run preview</button>}</div></div>
 
@@ -147,6 +199,19 @@ export default function App() {
     {showClientForm && <div className="modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setShowClientForm(false); }}><form className="modal" role="dialog" aria-modal="true" aria-labelledby="client-dialog-title" onSubmit={addClient}><div className="modal-head"><div><span className="eyebrow">NEW WORKSPACE</span><h2 id="client-dialog-title">Add a client</h2></div><button type="button" className="icon-button" aria-label="Close dialog" onClick={() => setShowClientForm(false)}><X size={18}/></button></div><label>Client / business name<input autoFocus value={clientName} onChange={e => setClientName(e.target.value)} placeholder="e.g. Riverstone Supplies" required/></label><label>GSTIN-shaped demo identifier<input value={clientGstin} onChange={e => setClientGstin(e.target.value.toUpperCase())} maxLength={15} placeholder="15 characters" required/></label><p className="form-hint">Use fabricated identifiers only. This demo stores data in this browser.</p><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowClientForm(false)}>Cancel</button><button type="submit" className="primary-button">Create client</button></div></form></div>}
     {notice && <div className="toast" role="status"><CheckCircle2 size={17}/>{notice}<button aria-label="Dismiss notification" onClick={() => setNotice("")}><X size={15}/></button></div>}
   </div>;
+}
+
+function mapApiClient(client: ApiClient): Client {
+  const status = client.status === "active" ? "Active" : client.status === "onboarding" ? "Onboarding" : client.status === "archived" ? "Archived" : "Review";
+  return { id: client.id, name: client.display_name, gstin: client.gstin ?? "", status, lastActivity: client.created_at ? new Date(client.created_at).toLocaleDateString("en-IN") : "—" };
+}
+
+function AuthGate({error,onLogin}:{error:string;onLogin:()=>void}) {
+  return <div className="auth-screen"><section className="auth-card"><div className="brand-mark"><WalletCards size={22}/></div><span className="eyebrow">FINANCE HELPER</span><h1>Sign in to your practice</h1><p>Use your organization's identity provider. Sign-in uses OpenID Connect Authorization Code with PKCE.</p>{error && <div className="auth-error" role="alert">{error}</div>}<button className="primary-button auth-submit" onClick={onLogin}>Continue with secure sign-in <ArrowRight size={16}/></button><small>Access tokens remain in memory and are not saved in browser local storage. If your session expires, sign in again.</small></section></div>;
+}
+
+function WorkspaceGate({loading,error,onSignOut}:{loading:boolean;error:string;onSignOut:()=>void}) {
+  return <div className="auth-screen"><section className="auth-card"><div className="brand-mark"><Building2 size={22}/></div><span className="eyebrow">WORKSPACE ACCESS</span><h1>{loading ? "Loading your workspace" : "No active workspace"}</h1><p>{loading ? "Checking your active memberships…" : error || "Ask a workspace owner to add your account."}</p>{!loading && <button className="secondary-button" onClick={onSignOut}>Sign out</button>}</section></div>;
 }
 
 function Overview({ clients, cases, results, onNavigate, onRun }: { clients: Client[]; cases: CaseItem[]; results: MatchResult[]; onNavigate: (p: Page) => void; onRun: () => void }) {

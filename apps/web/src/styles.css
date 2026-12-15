@@ -7,3 +7,13 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 :root[data-compact-tables="true"] td{padding-top:7px;padding-bottom:7px}
+
+.auth-screen{min-height:100vh;display:grid;place-items:center;padding:22px;background:radial-gradient(circle at 15% 10%,rgba(31,111,120,.14),transparent 34%),var(--page-bg)}
+.auth-card{width:min(100%,440px);padding:34px;border:1px solid var(--border);border-radius:22px;background:var(--panel);box-shadow:0 24px 70px rgba(6,28,35,.10);display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.auth-card .brand-mark{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--accent-soft);color:var(--accent)}
+.auth-card h1{margin:0;font-size:27px;letter-spacing:-.7px}
+.auth-card p{margin:0;color:var(--muted);line-height:1.6}
+.auth-card small{font-size:12px;color:var(--muted);line-height:1.5}
+.auth-submit{width:100%;justify-content:center;margin-top:6px}
+.auth-error{width:100%;padding:11px 13px;border:1px solid #e4b6ad;border-radius:10px;color:#9c3f32;background:#fff4f1;font-size:13px;line-height:1.5}
+.workspace-picker{max-width:170px;border:1px solid var(--border);border-radius:9px;padding:7px 9px;background:var(--panel);color:var(--text);font:inherit;font-size:12px}
