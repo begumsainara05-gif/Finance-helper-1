@@ -241,7 +241,7 @@ def get_run_results(run_id:UUID,context:WorkspaceContext=Depends(get_workspace_c
 
 def _safe_csv_cell(value):
     text_value="" if value is None else str(value)
-    if text_value.startswith(("=","+","-","@","\\t","\\r")):
+    if text_value.startswith(("=","+","-","@","\t","\r")):
         return "'" + text_value
     return text_value
 
