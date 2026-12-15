@@ -27,5 +27,6 @@
   },
   "overrides": {
     "rollup": "4.71.0"
-  }
+  },
+  "packageManager": "npm@10.9.4"
 }
