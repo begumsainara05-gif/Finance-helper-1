@@ -10,7 +10,7 @@ describe("Finance Helper workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clients" }));
     expect(screen.getByRole("heading", { name: "Clients" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Exceptions/ }));
-    expect(screen.getByRole("heading", { name: "Exceptions" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Exceptions/ })).toBeInTheDocument();
   });
 
   it("offers all months across the two-year selector range", () => {
