@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, ArrowDownToLine, ArrowRight, Bell, Building2, CalendarDays, Check, ChevronDown, CircleHelp, FileSpreadsheet, Filter, LayoutDashboard, Menu, Plus, Search, Settings, ShieldCheck, SlidersHorizontal, Users, WalletCards, X, AlertCircle, CheckCircle2, Clock3, Upload, RefreshCw } from "lucide-react";
 import { demoGstr2b, demoPurchase } from "./data/demo";
 import { parseInvoiceCsv, reconcile, type Invoice, type MatchResult } from "./domain/reconcile";
@@ -38,6 +38,7 @@ const currentLocalPeriod = (() => { const now = new Date(); return now.getFullYe
 export default function App() {
   const [authState, setAuthState] = useState<"checking" | "demo" | "signed-out" | "signed-in">("checking");
   const [authError, setAuthError] = useState("");
+  const handleGoogleSignedIn = useCallback(() => { setAuthError(""); setAuthState("signed-in"); }, []);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspaceId, setWorkspaceId] = useState("");
   const [workspaceLoading, setWorkspaceLoading] = useState(false);
@@ -230,7 +231,7 @@ export default function App() {
   const signOut = () => { clearAuthSession(); setActiveWorkspace(null); setWorkspaceId(""); setWorkspaces([]); setAuthState("signed-out"); setAuthError(""); };
   const handleCreateWorkspace = async (name:string) => { try { const created = await createWorkspaceApi(name); setWorkspaces([created]); setWorkspaceId(created.id); setAuthError(""); } catch (error) { setAuthError(error instanceof Error ? error.message : "Unable to create workspace."); } };
   if (authState === "checking") return <div className="auth-screen"><div className="auth-card">Loading Finance Helper…</div></div>;
-  if (authState === "signed-out") return <AuthGate error={authError} onSignedIn={() => { setAuthError(""); setAuthState("signed-in"); }} onError={setAuthError}/>;
+  if (authState === "signed-out") return <AuthGate error={authError} onSignedIn={handleGoogleSignedIn} onError={setAuthError}/>;
   if (authState === "signed-in" && (workspaceLoading || !workspaceId)) return <WorkspaceGate loading={workspaceLoading} error={authError} onSignOut={signOut} onCreate={handleCreateWorkspace}/>;
 
   const title = page === "Overview" ? "Practice overview" : page;
