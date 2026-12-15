@@ -77,3 +77,14 @@ describe("Finance Helper workspace", () => {
   });
 
 });
+
+
+it("updates a demo client status and filters archived clients", () => {
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Clients" }));
+  fireEvent.change(screen.getByRole("combobox", { name: "Status for Northstar Traders" }), { target: { value: "Archived" } });
+  expect(screen.getByText("Northstar Traders")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "Filter by status" }), { target: { value: "Archived" } });
+  expect(screen.getByText("Northstar Traders")).toBeInTheDocument();
+  expect(screen.queryByText("Meadow Retail")).not.toBeInTheDocument();
+});
