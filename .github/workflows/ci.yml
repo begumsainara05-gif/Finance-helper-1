@@ -48,5 +48,18 @@ jobs:
       - run: pip install -r apps/api/requirements.txt
       - run: pip install pip-audit
       - run: pip-audit -r apps/api/requirements.txt
+      - name: Install PostgreSQL client for migration-runner test
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Apply tracked SQL migrations
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/finance_helper_test
+        run: bash scripts/migrate.sh
+      - name: Verify migration tracking and idempotent rerun
+        env:
+          MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/finance_helper_test
+        run: |
+          bash scripts/migrate.sh
+          applied="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM public.schema_migrations")"
+          test "$applied" = "2"
       - run: pytest
         working-directory: apps/api

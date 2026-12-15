@@ -21,6 +21,8 @@
 18. [Implementation status](18-implementation-status.md)
 19. [Development setup](DEVELOPMENT.md)
 20. [Decision log](DECISIONS.md)
+21. [Deployment and migration operations](OPERATIONS.md)
+22. [Migration execution notes](../database/migrations/README.md)
 
 ## Legal and support review templates
 - [Privacy notice](legal/PRIVACY_NOTICE_TEMPLATE.md)
