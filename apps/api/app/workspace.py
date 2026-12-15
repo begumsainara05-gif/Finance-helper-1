@@ -168,7 +168,7 @@ def create_client(payload:ClientCreate,context:WorkspaceContext=Depends(require_
     db.add(client);db.flush()
     db.add(AuditEvent(organization_id=context.organization_id,actor_user_id=context.user_id,action="client.created",resource_type="client",resource_id=client.id,event_metadata={"status":client.status}))
     db.commit()
-    return {"id":str(client.id),"display_name":client.display_name,"gstin":client.gstin,"status":client.status}
+    return {"id":str(client.id),"display_name":client.display_name,"gstin":client.gstin,"status":client.status,"created_at":client.created_at.isoformat()}
 
 @router.patch("/clients/{client_id}")
 def update_client_status(client_id:UUID,payload:ClientStatusUpdate,context:WorkspaceContext=Depends(require_roles("owner","admin","reviewer")),db:Session=Depends(get_db)):
@@ -177,7 +177,7 @@ def update_client_status(client_id:UUID,payload:ClientStatusUpdate,context:Works
     client.status=payload.status
     db.add(AuditEvent(organization_id=context.organization_id,actor_user_id=context.user_id,action="client.status_changed",resource_type="client",resource_id=client.id,event_metadata={"status":payload.status}))
     db.commit()
-    return {"id":str(client.id),"display_name":client.display_name,"gstin":client.gstin,"status":client.status}
+    return {"id":str(client.id),"display_name":client.display_name,"gstin":client.gstin,"status":client.status,"created_at":client.created_at.isoformat()}
 
 @router.post("/clients/{client_id}/imports",status_code=201)
 def create_import(client_id:UUID,payload:ImportCreate,context:WorkspaceContext=Depends(require_roles("owner","admin","reviewer","preparer")),db:Session=Depends(get_db)):
