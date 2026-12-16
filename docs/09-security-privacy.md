@@ -9,12 +9,12 @@
 - Import payload validation, request fingerprinting and organization-scoped idempotency.
 - Audited client, import, reconciliation, exception, team and export mutations.
 - CSV export escapes spreadsheet formula-like values.
-- CI runs PostgreSQL cross-tenant read/write isolation tests and synthetic Google-token validation tests.
+- CI runs PostgreSQL cross-tenant read/write isolation tests, creates a disposable non-owner runtime role and audits role attributes, table grants, schema CREATE denial, forced RLS and tenant policy expressions; it also runs synthetic Google-token validation tests.
 
 ## Important limitations
 The Google OAuth web client and production API have not been configured against a live Google project or tested with a real provider. The API audience must exactly match the browser's Google Web OAuth client ID. The client ID is public; no client secret belongs in browser code or `VITE_*` variables. The current app uses the short-lived Google ID token as an identity assertion for Finance Helper API requests, not as authorization to Google APIs. Users must sign in again after refresh or expiry; no refresh token is requested or stored.
 
-PostgreSQL RLS is tested in disposable CI, not in a production deployment with the intended runtime role. The runtime role must be a non-owner without superuser or BYPASSRLS privileges; the migration identity must be separate. The custom tenant setting is an application context guard and must not be treated as protection against arbitrary SQL execution by a compromised runtime identity.
+PostgreSQL RLS and a dedicated least-privilege runtime-role configuration are tested in disposable CI, not in a production deployment. The runtime role must be a LOGIN non-owner without superuser, BYPASSRLS, CREATEDB, CREATEROLE, replication, inheritance or public-schema CREATE privileges; required table grants are audited. The migration identity must be separate. Run `scripts/check_database_security.py` after migrations and grants. The custom tenant setting is an application context guard and must not be treated as protection against arbitrary SQL execution by a compromised runtime identity. The custom tenant setting is an application context guard and must not be treated as protection against arbitrary SQL execution by a compromised runtime identity.
 
 CSV files are parsed in the browser and normalized rows are sent to the API. The raw file is not uploaded. There is no private object storage, quarantine, malware scanner or secure file-retention lifecycle.
 
