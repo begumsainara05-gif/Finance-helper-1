@@ -77,6 +77,23 @@ def main() -> int:
                 if owned_by_runtime:
                     failures.append(f"runtime role owns public.{table}")
 
+            required_grants = {
+                "organizations": ("SELECT", "INSERT"),
+                "users": ("SELECT", "INSERT"),
+                "memberships": ("SELECT", "INSERT", "UPDATE"),
+                **{table: ("SELECT", "INSERT", "UPDATE") for table in TENANT_TABLES},
+            }
+            for table, privileges in required_grants.items():
+                for privilege in privileges:
+                    allowed = conn.execute(
+                        "SELECT has_table_privilege(%s, %s, %s)",
+                        (runtime_role, f"public.{table}", privilege),
+                    ).fetchone()[0]
+                    if not allowed:
+                        failures.append(
+                            f"runtime role is missing {privilege} on public.{table}"
+                        )
+
             policies = conn.execute(
                 """
                 SELECT tablename, policyname, qual, with_check
