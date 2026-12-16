@@ -76,6 +76,21 @@ jobs:
           bash scripts/migrate.sh
           applied="$(psql "$MIGRATION_DATABASE_URL" -Atc "SELECT count(*) FROM public.schema_migrations")"
           test "$applied" = "2"
+      - name: Provision isolated CI runtime role and verify database security
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/finance_helper_test
+          RUNTIME_DB_ROLE: finance_helper_runtime_ci
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE finance_helper_runtime_ci LOGIN PASSWORD 'ci-only-not-secret'
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+          GRANT USAGE ON SCHEMA public TO finance_helper_runtime_ci;
+          GRANT SELECT, INSERT, UPDATE ON organizations, users, memberships TO finance_helper_runtime_ci;
+          GRANT SELECT, INSERT, UPDATE ON clients, import_jobs, source_records,
+            reconciliation_runs, match_results, exception_cases, audit_events
+            TO finance_helper_runtime_ci;
+          SQL
+          python scripts/check_database_security.py
       - run: pytest
         working-directory: apps/api
       - name: Build production API container
