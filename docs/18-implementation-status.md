@@ -13,6 +13,8 @@
 - SQLAlchemy models and ordered PostgreSQL migrations for organizations, users, memberships, clients, imports, source records, runs, results, exceptions and audit events.
 - PostgreSQL row-level security policies on organization-owned data tables.
 - Tracked migration runner at `scripts/migrate.sh`, with `public.schema_migrations` version tracking.
+- `scripts/check_database_security.py` audits the configured runtime role's elevated attributes, LOGIN status, required table grants, schema CREATE denial, non-ownership, forced RLS and tenant policy expressions. CI provisions a disposable least-privilege runtime role and runs this audit against PostgreSQL 16.
+- `docs/19-database-hardening.md` documents separate migration/runtime identities, least-privilege grants, TLS/private networking, backup/restore acceptance and the current structured-row-only import boundary.
 - Structured import validation, SHA-256 payload fingerprinting, organization-scoped idempotency and changed-payload replay conflict detection.
 - Deterministic reconciliation with persisted run metadata, result explanations, exception creation, active-member assignment, status updates and audit records.
 - Formula-safe authenticated CSV export generated from persisted results.
