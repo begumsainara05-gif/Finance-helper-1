@@ -28,6 +28,12 @@ MIGRATION_DATABASE_URL='postgresql://migration-user:...@host:5432/database' bash
 ```
 The migration URL must be accepted by `psql`, not SQLAlchemy's `postgresql+psycopg://` form. The runner creates `public.schema_migrations`, applies sorted SQL files and records each applied filename. Verify the table after execution. Test migration failure/recovery on an isolated database snapshot before staging. Never edit an already-applied migration; add a new migration.
 
+## PostgreSQL runtime-role and RLS audit
+
+Follow [the database hardening gate](19-database-hardening.md) to provision separate migration and runtime identities, grant only required privileges, require private networking/TLS, and establish backup/restore controls. After migrations and grants, run `scripts/check_database_security.py` from a trusted administrative environment with `DATABASE_URL` set to an audit connection and `RUNTIME_DB_ROLE` set to the API role. The checker verifies role attributes, required table grants, table ownership, schema CREATE denial, forced RLS and tenant policy expressions. It does not configure the hosting provider, verify TLS itself, or replace production cross-tenant tests and a restore drill.
+
+The current import path stores normalized structured rows in PostgreSQL but does not upload the original CSV. Do not enable raw-file uploads until private object storage, quarantine, malware scanning, strict limits and retention/deletion controls have been designed and tested.
+
 ## Container build
 
 The repository includes Dockerfiles for the API and static web app. Build from the repository root:
