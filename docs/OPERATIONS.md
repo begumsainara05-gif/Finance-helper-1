@@ -20,7 +20,7 @@ Configure web build variables using `apps/web/.env.example`. All `VITE_*` values
 Before enabling a live environment, the responsible adult account owner must verify the OAuth consent-screen branding, audience/client ID, authorized origins, app publishing/testing status, account access policy and provider-backed sign-in from the deployed HTTPS origin. Do not use production taxpayer/client data during this test.
 
 ## Database and migrations
-Configure `DATABASE_URL` for the API using a dedicated runtime role. The runtime role must not own tables, be superuser or have `BYPASSRLS`. Use a separate migration identity with the required DDL privileges.
+Configure `DATABASE_URL` for the API using a dedicated runtime role. The runtime role must not own tables, be superuser or have `BYPASSRLS`. Use a separate migration identity with the required DDL privileges. In production, the API now fails closed when the URL does not include `sslmode=verify-full` and a readable `sslrootcert` path. Mount the database provider's CA certificate read-only into the API container and include its path in the URL query. Do not disable certificate verification to work around connection errors. The TLS guard is covered by unit tests; the actual provider certificate and network path still require staging verification.
 
 Run ordered migrations with:
 ```sh
